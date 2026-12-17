@@ -21,7 +21,7 @@ from pydantic import ValidationError
 
 from roadmap import store
 from roadmap.agent import AgentError, RoadmapAgent
-from roadmap.config import ConfigError, Settings, load_settings
+from roadmap.config import ConfigError, Settings, load_settings, save_api_key
 from roadmap.gui import launch_pool_gui, pick_html_files
 from roadmap.llm import ChatClient, LLMError
 from roadmap.pool import apply_pool
@@ -71,6 +71,23 @@ def load_pooled() -> list[str]:
         return store.pool_names(conn)
     finally:
         conn.close()
+
+
+def resolve_settings(api_key: str | None, base: str | None) -> Settings:
+    """读取模型配置；没有可用 Key 时当场询问并写入 .env。"""
+    try:
+        return load_settings(api_key, base)
+    except ConfigError as exc:
+        print("未检测到可用的 API Key。")
+        try:
+            entered = input("请输入 API Key（回车取消）：").strip()
+        except (EOFError, KeyboardInterrupt):
+            raise exc
+        if not entered:
+            raise exc
+        saved = save_api_key(entered)
+        print(f"已保存到 {saved}，下次启动会自动使用。")
+        return load_settings(entered, base)
 
 
 def ensure_server(docroot: Path) -> tuple | None:
@@ -161,7 +178,7 @@ def generate_once(
 
 
 def run_quick(args: argparse.Namespace) -> None:
-    settings = load_settings(args.api_key, args.base)
+    settings = resolve_settings(args.api_key, args.base)
     generate_once(
         settings=settings,
         topic=args.topic,
@@ -181,7 +198,7 @@ def run_quick(args: argparse.Namespace) -> None:
 
 
 def run_interactive(args: argparse.Namespace) -> None:
-    settings = load_settings(args.api_key, args.base)
+    settings = resolve_settings(args.api_key, args.base)
     print("Map-gen · 学习路线生成器")
     print(f"模型：{settings.model} @ {settings.base_url}")
     print("直接回车退出。\n")

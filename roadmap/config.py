@@ -66,3 +66,23 @@ def load_settings(
         base_url=base_url.rstrip("/"),
         model=pick("LLM_MODEL", DEFAULT_MODEL),
     )
+
+
+def save_api_key(api_key: str, env_path: Path | None = None) -> Path:
+    """把 Key 写进 .env 的 LLM_API_KEY，保留文件里其他配置。"""
+    path = Path(env_path) if env_path else ENV_FILE
+    lines: list[str] = []
+    if path.exists():
+        lines = path.read_text(encoding="utf-8").splitlines()
+
+    replaced = False
+    for index, line in enumerate(lines):
+        if line.strip().startswith("LLM_API_KEY"):
+            lines[index] = f"LLM_API_KEY={api_key.strip()}"
+            replaced = True
+    if not replaced:
+        lines.append(f"LLM_API_KEY={api_key.strip()}")
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines).strip() + "\n", encoding="utf-8")
+    return path
