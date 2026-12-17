@@ -10,6 +10,7 @@
 import argparse
 import html
 import json
+import os
 import re
 import sys
 import threading
@@ -21,7 +22,7 @@ from pydantic import ValidationError
 from roadmap import store
 from roadmap.agent import AgentError, RoadmapAgent
 from roadmap.config import ConfigError, Settings, load_settings
-from roadmap.gui import launch_pool_gui
+from roadmap.gui import launch_pool_gui, pick_html_files
 from roadmap.llm import ChatClient, LLMError
 from roadmap.pool import apply_pool
 from roadmap.prompts import build_prompts
@@ -32,7 +33,7 @@ from roadmap.server import DEFAULT_PORT, start_server
 ROOT = Path(__file__).resolve().parent
 SUBCOMMANDS = {"validate", "render", "prompt", "generate", "pool", "index", "serve"}
 
-_SERVER: tuple | None = None
+_SERVERS: dict[Path, tuple] = {}
 
 
 # ---------- 通用 ----------
@@ -72,39 +73,37 @@ def load_pooled() -> list[str]:
         conn.close()
 
 
-def ensure_server() -> tuple | None:
-    """按需启动本地服务；失败时返回 None，页面退化为浏览器本地存储。"""
-    global _SERVER
-    if _SERVER is None:
+def ensure_server(docroot: Path) -> tuple | None:
+    """按需启动本地服务（按文档根目录缓存）；失败时返回 None，页面退化为浏览器本地存储。"""
+    docroot = docroot.resolve()
+    if docroot not in _SERVERS:
         try:
-            _SERVER = start_server()
+            _SERVERS[docroot] = start_server(directory=docroot)
         except OSError as exc:
             print(f"  ! 本地服务启动失败（{exc}），进度只保存在浏览器里")
             return None
-    return _SERVER
+    return _SERVERS[docroot]
 
 
 def open_page(path: Path, use_server: bool = True) -> bool:
     """打开页面，返回是否走了本地服务。"""
+    target = path.resolve()
     if use_server:
-        started = ensure_server()
+        docroot = ROOT if target.is_relative_to(ROOT) else target.parent
+        started = ensure_server(docroot)
         if started is not None:
             port = started[1]
-            try:
-                rel = path.resolve().relative_to(ROOT).as_posix()
-            except ValueError:
-                rel = ""
-            if rel:
-                url = f"http://127.0.0.1:{port}/{rel}"
-                webbrowser.open(url)
-                print(f"  页面地址：{url}")
-                return True
-    webbrowser.open(path.resolve().as_uri())
+            rel = target.relative_to(docroot).as_posix()
+            url = f"http://127.0.0.1:{port}/{rel}"
+            webbrowser.open(url)
+            print(f"  页面地址：{url}")
+            return True
+    webbrowser.open(target.as_uri())
     return False
 
 
 def save_roadmap(roadmap: Roadmap, out: str | None, open_after: bool, serve: bool = True) -> Path:
-    out_path = Path(out) if out else ROOT / "output" / f"{roadmap.meta.slug or 'roadmap'}.html"
+    out_path = Path(out) if out else Path.cwd() / f"{roadmap.meta.slug or 'roadmap'}.html"
     render_roadmap(roadmap, out_path)
     print(f"\n已生成：{out_path.resolve()}")
     print(f"  {describe(roadmap)}")
@@ -173,7 +172,7 @@ def run_quick(args: argparse.Namespace) -> None:
         open_after=not args.no_open,
         serve=not args.no_serve,
     )
-    if _SERVER is not None:
+    if _SERVERS:
         print("\n本地服务运行中（进度与知识池会写入 data/mapgen.db）；按 Ctrl+C 结束。")
         try:
             threading.Event().wait()
@@ -239,7 +238,7 @@ def cmd_render(args: argparse.Namespace) -> None:
     if pooled:
         roadmap = apply_pool(roadmap, pooled)
     default_name = f"{roadmap.meta.slug or 'roadmap'}.html"
-    out_path = Path(args.out) if args.out else ROOT / "output" / default_name
+    out_path = Path(args.out) if args.out else Path.cwd() / default_name
     render_roadmap(roadmap, out_path)
     print(f"已生成：{out_path.resolve()}")
     if args.open:
@@ -306,23 +305,34 @@ def _pick(html_text: str, pattern: str) -> str:
 
 
 def cmd_index(args: argparse.Namespace) -> None:
-    out_path = Path(args.out) if args.out else ROOT / "output" / "index.html"
+    paths = [Path(raw) for raw in args.paths]
+    if args.gui:
+        picked = pick_html_files(Path.cwd())
+        if not picked:
+            print("未选择任何文件，已取消。")
+            return
+        paths.extend(picked)
+    if not paths:
+        raise SystemExit("请至少给一个 HTML 路径，或用 -gui 选择文件")
+
+    out_path = Path(args.out) if args.out else Path.cwd() / "index.html"
     entries = []
-    for raw in args.paths:
-        path = Path(raw)
+    seen: set[Path] = set()
+    for path in paths:
+        resolved = path.resolve()
+        if resolved in seen:
+            continue
+        seen.add(resolved)
         if not path.exists():
-            print(f"  ! 跳过不存在的文件：{raw}")
+            print(f"  ! 跳过不存在的文件：{path}")
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         title = _pick(text, r"<title>(.*?)</title>").replace(" · 学习路线", "") or path.stem
         summary = _pick(text, r'<p class="summary">(.*?)</p>')
         try:
-            href = path.resolve().relative_to(out_path.resolve().parent).as_posix()
+            href = Path(os.path.relpath(resolved, out_path.resolve().parent)).as_posix()
         except ValueError:
-            try:
-                href = "/" + path.resolve().relative_to(ROOT).as_posix()
-            except ValueError:
-                href = path.resolve().as_uri()
+            href = resolved.as_uri()
         entries.append({"title": title, "summary": summary, "href": href})
 
     if not entries:
@@ -335,12 +345,12 @@ def cmd_index(args: argparse.Namespace) -> None:
 
 
 def cmd_serve(args: argparse.Namespace) -> None:
-    global _SERVER
     try:
-        _SERVER = start_server(args.port)
+        server = start_server(args.port)
     except OSError as exc:
         raise SystemExit(f"本地服务启动失败：{exc}")
-    print(f"本地服务已启动：http://127.0.0.1:{_SERVER[1]}")
+    _SERVERS[ROOT] = server
+    print(f"本地服务已启动：http://127.0.0.1:{server[1]}")
     print("按 Ctrl+C 结束。")
     if args.path:
         path = Path(args.path)
@@ -366,7 +376,7 @@ def add_generate_options(parser: argparse.ArgumentParser, positional: bool) -> N
     parser.add_argument("--notes", help="额外要求")
     parser.add_argument("--api-key", help="本次使用的 API Key，缺省读取 .env 或环境变量")
     parser.add_argument("--base", "-base", dest="base", help="本次使用的模型接口地址，如 https://api.deepseek.com/v1")
-    parser.add_argument("-o", "--out", help="输出路径，默认 output/<slug>.html")
+    parser.add_argument("-o", "--out", help="输出路径，默认当前目录 <slug>.html")
     parser.add_argument("--no-open", action="store_true", help="生成后不自动打开浏览器")
     parser.add_argument("--no-serve", action="store_true", help="不启动本地服务，直接以文件方式打开")
 
@@ -395,7 +405,7 @@ def build_cli() -> argparse.ArgumentParser:
 
     p_render = sub.add_parser("render", help="渲染成单文件 HTML")
     p_render.add_argument("-d", "--data", required=True, help="JSON 数据文件路径")
-    p_render.add_argument("-o", "--out", help="输出路径，默认 output/<slug>.html")
+    p_render.add_argument("-o", "--out", help="输出路径，默认当前目录 <slug>.html")
     p_render.add_argument("--open", action="store_true", help="生成后用浏览器打开")
     p_render.set_defaults(func=cmd_render)
 
@@ -415,8 +425,9 @@ def build_cli() -> argparse.ArgumentParser:
     p_pool.set_defaults(func=cmd_pool)
 
     p_index = sub.add_parser("index", help="根据若干 HTML 生成入口合集页")
-    p_index.add_argument("paths", nargs="+", help="HTML 文件路径，可写多个")
-    p_index.add_argument("-o", "--out", help="输出路径，默认 output/index.html")
+    p_index.add_argument("paths", nargs="*", help="HTML 文件路径，可写多个")
+    p_index.add_argument("-gui", "--gui", action="store_true", help="弹窗浏览并勾选 HTML 文件")
+    p_index.add_argument("-o", "--out", help="输出路径，默认当前目录 index.html")
     p_index.add_argument("--title", default="学习路线合集", help="页面标题")
     p_index.add_argument("--no-open", action="store_true", help="生成后不打开浏览器")
     p_index.add_argument("--no-serve", action="store_true", help="不启动本地服务")
