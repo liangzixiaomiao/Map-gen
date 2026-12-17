@@ -10,7 +10,7 @@
 - **单文件 HTML**：无 CDN、无构建步骤，双击就能打开；自带深色模式、打印样式、目录导航和「只看必备」筛选
 - **学习进度**：每个知识点一个勾选框，进度存在本地 SQLite（`data/mapgen.db`）
 - **知识池**：勾选即入池，也可以用命令或图形界面增删；生成时会自动避开已掌握的知识
-- **入口聚合页**：`map-gen-index` 把多份路线合成一个导航页，支持弹窗勾选要收录的 HTML
+- **入口聚合页**：`map-gen index` 把多份路线合成一个导航页，支持弹窗勾选要收录的 HTML
 - **一键安装**：installer 自动下载代码、装依赖、配置 PATH
 
 ## 环境要求
@@ -46,12 +46,15 @@ map-gen
 | --- | --- |
 | `map-gen` | 交互模式：输入主题 → 回答澄清问题 → 生成路线 |
 | `map-gen "Python 后端开发"` | 快速模式：带主题直接生成 |
-| `map-gen-pool` | 查看知识池 |
-| `map-gen-pool -add "闭包" -rm "旧知识"` | 新增 / 删除知识池条目 |
-| `map-gen-pool -gui` | 图形界面管理知识池（搜索、重命名、删除） |
-| `map-gen-index a.html b.html` | 用若干路线页生成入口合集 |
-| `map-gen-index -gui` | 弹窗勾选要收录的 HTML |
-| `python main.py serve` | 只启动本地服务（进度与知识池需要它写库） |
+| `map-gen pool` | 查看知识池 |
+| `map-gen pool -add "闭包" -rm "旧知识"` | 新增 / 删除知识池条目 |
+| `map-gen pool -gui` | 图形界面管理知识池（搜索、重命名、删除） |
+| `map-gen index a.html b.html` | 用若干路线页生成入口合集 |
+| `map-gen index -gui` | 弹窗勾选要收录的 HTML |
+| `map-gen serve` | 只启动本地服务（进度与知识池需要它写库） |
+| `map-gen render -d x.json` | 把已有 JSON 渲染成 HTML |
+
+子命令也支持单横线写法：`map-gen -pool`、`map-gen -index` 等价于 `map-gen pool`、`map-gen index`。
 
 生成的 HTML 默认落在**当前目录**，`-o` 可指定其他路径。
 
@@ -99,7 +102,7 @@ roadmap/
 prompts/                给模型的 system / user prompt
 examples/               示例路线 JSON
 installer/              installer 源码与打包脚本
-map-gen*.bat            三个命令入口
+map-gen.bat             唯一命令入口（内部按子命令分发）
 ```
 
 ## 常见问题

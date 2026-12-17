@@ -331,8 +331,8 @@ def run_install(options: dict, log) -> bool:
     except (zipfile.BadZipFile, OSError) as exc:
         log(f"! 解压失败：{exc}")
         return False
-    if not (directory / "main.py").exists():
-        log("! 解压后没有找到 main.py，下载内容可能不对")
+    if not (directory / "main.py").exists() or not (directory / "map-gen.bat").exists():
+        log("! 解压后没有找到 main.py / map-gen.bat，下载内容可能不对")
         return False
     log("  代码已就位")
 

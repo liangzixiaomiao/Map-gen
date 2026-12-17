@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """学习路线生成器 CLI。
 
-    直接运行（或 map-gen.bat）        进入交互模式
-    map-gen.bat "Python 后端开发"      快速生成一条路线
-    map-gen-pool [-add/-rm/-gui]      查看 / 编辑知识池
-    map-gen-index a.html b.html       生成入口合集页
+    map-gen                            交互模式
+    map-gen "Python 后端开发"           快速生成一条路线
+    map-gen pool [-add/-rm/-gui]        查看 / 编辑知识池
+    map-gen index a.html b.html         生成入口合集页
 """
 
 import argparse
@@ -32,6 +32,8 @@ from roadmap.server import DEFAULT_PORT, start_server
 
 ROOT = Path(__file__).resolve().parent
 SUBCOMMANDS = {"validate", "render", "prompt", "generate", "pool", "index", "serve"}
+# 允许 map-gen -pool 这种写法，等价于 map-gen pool
+ALIASES = {f"-{name}": name for name in SUBCOMMANDS}
 
 _SERVERS: dict[Path, tuple] = {}
 
@@ -301,7 +303,7 @@ def cmd_pool(args: argparse.Namespace) -> None:
         if not args.gui:
             items = store.list_pool(conn)
             if not items:
-                print("知识池是空的。用 map-gen-pool -add \"知识点\" 添加。")
+                print("知识池是空的。用 map-gen pool -add \"知识点\" 添加。")
                 return
             print(f"知识池共 {len(items)} 条：")
             for index, item in enumerate(items, start=1):
@@ -402,7 +404,7 @@ def build_quick_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="map-gen",
         description="学习路线生成器：不带参数进入交互模式，带主题参数直接生成。",
-        epilog="其他命令：validate / render / prompt / generate / pool / index / serve，详见 python main.py <命令> -h",
+        epilog="子命令：pool / index / serve / render / prompt / validate / generate，例如 map-gen pool -gui、map-gen index -gui",
     )
     add_generate_options(parser, positional=True)
     return parser
@@ -467,6 +469,10 @@ def configure_stdio() -> None:
 def main() -> None:
     configure_stdio()
     argv = sys.argv[1:]
+    if argv:
+        command = ALIASES.get(argv[0], argv[0])
+        if command in SUBCOMMANDS:
+            argv = [command] + argv[1:]
     try:
         if argv and argv[0] in SUBCOMMANDS:
             args = build_cli().parse_args(argv)
