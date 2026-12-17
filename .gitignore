@@ -26,6 +26,9 @@ dist/
 build/
 *.spec
 
+# 本机自用启动器（写死了本地绝对路径，不入库）
+map-gen-local.bat
+
 # 编辑器与系统
 .idea/
 .vscode/
