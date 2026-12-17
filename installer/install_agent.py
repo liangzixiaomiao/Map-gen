@@ -43,33 +43,85 @@ def default_install_dir() -> Path:
     return Path(base) / config.APP_NAME
 
 
-def find_python() -> tuple[str, str] | None:
-    """返回 (python.exe 路径, 版本号)；优先 py -3，其次 python。"""
-    probes = [["py", "-3"], ["python"], ["python3"]]
-    for probe in probes:
+def _refresh_env_path() -> None:
+    """重新从注册表读取 PATH，让刚安装的 Python 立即可用。"""
+    import winreg
+
+    collected: list[str] = []
+    sources = (
+        (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+        (winreg.HKEY_CURRENT_USER, "Environment"),
+    )
+    for root, subkey in sources:
         try:
-            result = subprocess.run(
-                probe + ["-c", "import sys;print('%d.%d' % sys.version_info[:2]);print(sys.executable)"],
-                capture_output=True,
-                text=True,
-                timeout=25,
-                creationflags=CREATE_NO_WINDOW,
-            )
-        except (OSError, subprocess.SubprocessError):
+            with winreg.OpenKey(root, subkey) as key:
+                value, _kind = winreg.QueryValueEx(key, "Path")
+                collected.append(os.path.expandvars(str(value)))
+        except OSError:
             continue
-        if result.returncode != 0:
+    if collected:
+        os.environ["PATH"] = ";".join(collected) + ";" + os.environ.get("PATH", "")
+
+
+def _candidate_pythons() -> list[str]:
+    """扫描默认安装位置，兜底 PATH 还没刷新时的情况。"""
+    candidates: list[str] = []
+    bases = [
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Python",
+        Path(os.environ.get("ProgramFiles", r"C:\Program Files")),
+        Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")),
+    ]
+    for base in bases:
+        if not base.exists():
             continue
-        lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-        if len(lines) < 2:
-            continue
-        version = lines[0]
-        executable = lines[1]
-        try:
-            major, minor = (int(part) for part in version.split(".")[:2])
-        except ValueError:
-            continue
-        if (major, minor) >= MIN_PYTHON:
-            return executable, version
+        for folder in sorted(base.glob("Python3*"), reverse=True):
+            executable = folder / "python.exe"
+            if executable.exists():
+                candidates.append(str(executable))
+        launcher = base / "Launcher" / "py.exe"
+        if launcher.exists():
+            candidates.append(str(launcher))
+    return candidates
+
+
+def _probe(prefix: list[str]) -> tuple[str, str] | None:
+    try:
+        result = subprocess.run(
+            prefix + ["-c", "import sys;print('%d.%d' % sys.version_info[:2]);print(sys.executable)"],
+            capture_output=True,
+            text=True,
+            timeout=25,
+            creationflags=CREATE_NO_WINDOW,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    if len(lines) < 2:
+        return None
+    version, executable = lines[0], lines[1]
+    try:
+        major, minor = (int(part) for part in version.split(".")[:2])
+    except ValueError:
+        return None
+    if (major, minor) < MIN_PYTHON:
+        return None
+    return executable, version
+
+
+def find_python(refresh_path: bool = False) -> tuple[str, str] | None:
+    """返回 (python.exe 路径, 版本号)；优先 py 启动器，其次 python 命令，最后常见安装目录。"""
+    if refresh_path:
+        _refresh_env_path()
+    for prefix in (["py", "-3"], ["python"], ["python3"]):
+        found = _probe(prefix)
+        if found:
+            return found
+    for executable in _candidate_pythons():
+        found = _probe([executable])
+        if found:
+            return found
     return None
 
 
@@ -158,7 +210,7 @@ def install_python(log) -> tuple[str, str] | None:
     if code != 0:
         log(f"! Python 安装返回 {code}：{output[:300]}")
         return None
-    return find_python()
+    return find_python(refresh_path=True)
 
 
 def add_to_user_path(directory: Path, log) -> None:

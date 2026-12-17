@@ -104,6 +104,7 @@ map-gen*.bat            三个命令入口
 
 ## 常见问题
 
+- **双击 exe 提示「Windows 已保护你的电脑」**：installer 没有代码签名，点「更多信息 → 仍要运行」即可
 - **找不到 python**：装 Python 3.10+ 并勾选「Add to PATH」
 - **端口被占用**：会自动换端口，终端里会打印实际地址
 - **installer 下载 404**：仓库必须是 public，且默认分支是 `main`
