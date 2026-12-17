@@ -1,0 +1,25 @@
+# 密钥与环境变量（唯一真实文件是 .env，示例文件必须保留）
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# 生成产物（由 CLI 重新生成，不入库）
+output/
+
+# 编辑器与系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

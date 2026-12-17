@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="generator" content="Map-gen" />
+<title>{{ rm.meta.title }} · 学习路线</title>
+<style>
+:root {
+  --bg: #f5f6fa;
+  --card: #ffffff;
+  --text: #16181d;
+  --muted: #5d6673;
+  --line: #e4e7ee;
+  --accent: #2f6bff;
+  --accent-soft: #eef3ff;
+  --must: #c2410c;
+  --must-soft: #fff2e8;
+  --opt: #0f766e;
+  --opt-soft: #e6f7f3;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 8px 24px rgba(16, 24, 40, .05);
+  --radius: 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1117;
+    --card: #161b23;
+    --text: #e8ecf3;
+    --muted: #98a2b3;
+    --line: #262d39;
+    --accent: #6d9bff;
+    --accent-soft: #1b2740;
+    --must: #ffa06b;
+    --must-soft: #33231a;
+    --opt: #5dd6bf;
+    --opt-soft: #16302b;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
+  }
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 3px;
+  z-index: 50;
+  background: transparent;
+}
+.progress span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width .1s linear;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 56px;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 28px 96px;
+  align-items: start;
+}
+
+/* ---------- 侧边栏 ---------- */
+.sidebar {
+  position: sticky;
+  top: 32px;
+  padding-top: 56px;
+  font-size: 13.5px;
+}
+.brand {
+  margin: 0 0 18px;
+  font-size: 12px;
+  letter-spacing: .18em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.toc { display: flex; flex-direction: column; gap: 2px; border-left: 2px solid var(--line); }
+.toc a {
+  color: var(--muted);
+  padding: 5px 0 5px 14px;
+  margin-left: -2px;
+  border-left: 2px solid transparent;
+  line-height: 1.5;
+}
+.toc a:hover { color: var(--text); text-decoration: none; }
+.toc a.is-active { color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
+.toc-sub { font-size: 12.5px; padding-left: 22px !important; }
+
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+.switch input { accent-color: var(--accent); margin: 0; }
+
+/* ---------- 内容 ---------- */
+.hero { padding: 56px 0 30px; border-bottom: 1px solid var(--line); }
+.eyebrow {
+  margin: 0 0 10px;
+  font-size: 12px;
+  letter-spacing: .16em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+.hero h1 {
+  margin: 0;
+  font-size: clamp(26px, 3.4vw, 38px);
+  line-height: 1.25;
+  letter-spacing: -.01em;
+}
+.summary {
+  margin: 16px 0 0;
+  max-width: 68ch;
+  font-size: 16px;
+  color: var(--muted);
+}
+.chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: 13px;
+  color: var(--muted);
+}
+.chip b { color: var(--text); font-weight: 600; }
+.chip--sm { padding: 2px 10px; font-size: 12px; }
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 24px;
+}
+.stat {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.stat b { display: block; font-size: 22px; line-height: 1.2; }
+.stat span { font-size: 12.5px; color: var(--muted); }
+
+.section { padding-top: 44px; }
+.section > h2 {
+  margin: 0 0 18px;
+  font-size: 13px;
+  letter-spacing: .14em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.muted { color: var(--muted); }
+
+/* 前置知识 */
+.prereqs { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.prereq {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.prereq-head { display: flex; align-items: center; gap: 10px; }
+.prereq h3 { margin: 0; font-size: 15px; }
+.prereq p { margin: 8px 0 0; font-size: 13.5px; color: var(--muted); }
+
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge--must { background: var(--must-soft); color: var(--must); }
+.badge--opt { background: var(--opt-soft); color: var(--opt); }
+
+/* 学习路径 */
+.stage { position: relative; padding: 0 0 8px 46px; margin-bottom: 34px; }
+.stage::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  top: 34px;
+  bottom: -34px;
+  width: 2px;
+  background: var(--line);
+}
+.stage:last-child::before { display: none; }
+.stage-index {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+.stage-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-height: 34px; }
+.stage-head h3 { margin: 0; font-size: 19px; letter-spacing: -.01em; }
+.stage-goal { margin: 12px 0 4px; color: var(--muted); font-size: 14px; }
+
+.kp {
+  margin-top: 14px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.kp-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.kp-head h4 { margin: 0; font-size: 16px; }
+.kp-desc { margin: 9px 0 0; color: var(--muted); font-size: 14px; }
+
+.practice {
+  margin: 12px 0 0;
+  padding: 9px 13px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  font-size: 13.5px;
+}
+.practice span { display: inline-block; margin-right: 8px; color: var(--accent); font-weight: 600; }
+
+.res { margin-top: 16px; }
+.res-title {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  letter-spacing: .12em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.res-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.res-item {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.src {
+  display: inline-block;
+  min-width: 30px;
+  margin-right: 8px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  text-align: center;
+  vertical-align: 1px;
+}
+.res-name { font-weight: 600; color: var(--text); }
+a.res-name { color: var(--accent); }
+.res-meta { margin-left: 8px; color: var(--muted); font-size: 12.5px; }
+.res-note { margin: 5px 0 0; color: var(--muted); font-size: 12.5px; }
+
+.checkpoint {
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0;
+  background: var(--card);
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.checkpoint span { color: var(--text); font-weight: 600; margin-right: 8px; }
+
+/* 学习建议 */
+.tips { margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
+.tips li { margin-bottom: 8px; }
+
+.footer {
+  margin-top: 56px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.footer p { margin: 4px 0; }
+
+body.only-must .kp--optional { display: none; }
+
+@media (max-width: 920px) {
+  .layout { grid-template-columns: 1fr; gap: 0; padding: 0 20px 72px; }
+  .sidebar { position: static; padding: 24px 0 0; }
+  .toc { flex-direction: row; flex-wrap: wrap; border-left: 0; gap: 6px; }
+  .toc a {
+    padding: 4px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--card);
+  }
+  .toc a.is-active { border-color: var(--accent); }
+  .toc-sub { padding-left: 10px !important; }
+  .switch { margin: 14px 0 0; width: fit-content; }
+  .hero { padding-top: 28px; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stage { padding-left: 0; }
+  .stage::before, .stage-index { display: none; }
+}
+
+@media print {
+  body { background: #fff; color: #000; font-size: 12px; }
+  .progress, .sidebar, .switch { display: none !important; }
+  .layout { display: block; max-width: none; padding: 0; }
+  .kp, .prereq, .res-item { box-shadow: none; break-inside: avoid; }
+  .stage { break-inside: auto; }
+  a { color: #000; text-decoration: underline; }
+}
+</style>
+</head>
+<body>
+<div class="progress"><span id="progress-bar"></span></div>
+<div class="layout">
+  <aside class="sidebar">
+    <p class="brand">学习路线</p>
+    <nav class="toc">
+      <a href="#overview">路线说明</a>
+      <a href="#prereq">前置知识</a>
+      <a href="#path">学习路径</a>
+      {% for s in rm.stages %}
+      <a class="toc-sub" href="#stage-{{ loop.index }}">{{ loop.index }}. {{ s.title }}</a>
+      {% endfor %}
+      {% if rm.tips %}
+      <a href="#tips">学习建议</a>
+      {% endif %}
+    </nav>
+    <label class="switch">
+      <input type="checkbox" id="only-must" />
+      <span>只看必备（{{ stats.kp_must }} / {{ stats.kp_total }}）</span>
+    </label>
+  </aside>
+
+  <main>
+    <header class="hero" id="overview">
+      <p class="eyebrow">学习路线 · {{ rm.meta.difficulty }}</p>
+      <h1>{{ rm.meta.title }}</h1>
+      <p class="summary">{{ rm.meta.summary }}</p>
+      <div class="chips">
+        <span class="chip">适合人群<b>{{ rm.meta.audience }}</b></span>
+        <span class="chip">建议周期<b>{{ rm.meta.duration }}</b></span>
+        <span class="chip">难度<b>{{ rm.meta.difficulty }}</b></span>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>{{ rm.stages | length }}</b><span>学习阶段</span></div>
+        <div class="stat"><b>{{ stats.kp_total }}</b><span>知识点</span></div>
+        <div class="stat"><b>{{ stats.books }}</b><span>参考书籍</span></div>
+        <div class="stat"><b>{{ stats.videos }}</b><span>B站网课</span></div>
+      </div>
+    </header>
+
+    <section class="section" id="prereq">
+      <h2>前置知识</h2>
+      {% if rm.prerequisites %}
+      <div class="prereqs">
+        {% for p in rm.prerequisites %}
+        <div class="prereq">
+          <div class="prereq-head">
+            <h3>{{ p.name }}</h3>
+            <span class="badge {% if p.level == '必须' %}badge--must{% else %}badge--opt{% endif %}">{{ p.level }}</span>
+          </div>
+          <p>{{ p.description }}</p>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="muted">这条路线不要求额外的前置知识。</p>
+      {% endif %}
+    </section>
+
+    <section class="section" id="path">
+      <h2>学习路径</h2>
+      {% for s in rm.stages %}
+      <article class="stage" id="stage-{{ loop.index }}">
+        <div class="stage-index">{{ loop.index }}</div>
+        <div class="stage-body">
+          <header class="stage-head">
+            <h3>{{ s.title }}</h3>
+            {% if s.duration %}<span class="chip chip--sm">{{ s.duration }}</span>{% endif %}
+          </header>
+          <p class="stage-goal">{{ s.goal }}</p>
+
+          {% for kp in s.knowledge_points %}
+          <div class="kp kp--{{ kp.priority }}">
+            <div class="kp-head">
+              <h4>{{ kp.name }}</h4>
+              {% if kp.priority == 'optional' %}
+              <span class="badge badge--opt">选修</span>
+              {% else %}
+              <span class="badge badge--must">必备</span>
+              {% endif %}
+            </div>
+            <p class="kp-desc">{{ kp.description }}</p>
+            {% if kp.practice %}
+            <p class="practice"><span>动手练习</span>{{ kp.practice }}</p>
+            {% endif %}
+
+            {% if kp.books %}
+            <div class="res">
+              <p class="res-title">参考书籍</p>
+              <ul class="res-list">
+                {% for b in kp.books %}
+                <li class="res-item">
+                  <span class="src">书</span>
+                  {% if b.url %}
+                  <a class="res-name" href="{{ b.url }}" target="_blank" rel="noopener noreferrer">{{ b.title }}</a>
+                  {% else %}
+                  <span class="res-name">{{ b.title }}</span>
+                  {% endif %}
+                  <span class="res-meta">{{ b.author }} · {{ b.edition }}</span>
+                  {% if b.note %}<p class="res-note">{{ b.note }}</p>{% endif %}
+                </li>
+                {% endfor %}
+              </ul>
+            </div>
+            {% endif %}
+
+            {% if kp.videos %}
+            <div class="res">
+              <p class="res-title">B站网课</p>
+              <ul class="res-list">
+                {% for v in kp.videos %}
+                <li class="res-item">
+                  <span class="src">B站</span>
+                  <a class="res-name" href="{{ v.url }}" target="_blank" rel="noopener noreferrer">{{ v.title }}</a>
+                  {% if v.author or v.duration %}
+                  <span class="res-meta">{% if v.author %}{{ v.author }}{% endif %}{% if v.author and v.duration %} · {% endif %}{% if v.duration %}{{ v.duration }}{% endif %}</span>
+                  {% endif %}
+                  {% if v.note %}<p class="res-note">{{ v.note }}</p>{% endif %}
+                </li>
+                {% endfor %}
+              </ul>
+            </div>
+            {% endif %}
+          </div>
+          {% endfor %}
+
+          {% if s.checkpoint %}
+          <p class="checkpoint"><span>阶段验收</span>{{ s.checkpoint }}</p>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </section>
+
+    {% if rm.tips %}
+    <section class="section" id="tips">
+      <h2>学习建议</h2>
+      <ul class="tips">
+        {% for t in rm.tips %}
+        <li>{{ t }}</li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    <footer class="footer">
+      <p>本页面由 Map-gen 根据结构化数据生成 · {{ generated_at }}</p>
+      <p>书籍与课程链接均为第三方资源，点击后在新标签页打开。</p>
+    </footer>
+  </main>
+</div>
+<script>
+(function () {
+  var bar = document.getElementById('progress-bar');
+  function updateProgress() {
+    var doc = document.documentElement;
+    var max = doc.scrollHeight - doc.clientHeight;
+    bar.style.width = (max > 0 ? (doc.scrollTop / max) * 100 : 0) + '%';
+  }
+  document.addEventListener('scroll', updateProgress, { passive: true });
+  updateProgress();
+
+  var links = Array.prototype.slice.call(document.querySelectorAll('.toc a'));
+  var byId = {};
+  links.forEach(function (a) { byId[a.getAttribute('href').slice(1)] = a; });
+  var targets = Array.prototype.slice.call(document.querySelectorAll('main [id]')).filter(function (el) {
+    return byId[el.id];
+  });
+  if ('IntersectionObserver' in window && targets.length) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        links.forEach(function (a) { a.classList.remove('is-active'); });
+        var active = byId[entry.target.id];
+        if (active) active.classList.add('is-active');
+      });
+    }, { rootMargin: '-25% 0px -65% 0px' });
+    targets.forEach(function (el) { io.observe(el); });
+  }
+
+  var onlyMust = document.getElementById('only-must');
+  if (onlyMust) {
+    onlyMust.addEventListener('change', function () {
+      document.body.classList.toggle('only-must', onlyMust.checked);
+    });
+  }
+})();
+</script>
+</body>
+</html>

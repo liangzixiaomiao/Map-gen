@@ -1,0 +1,310 @@
+{
+  "meta": {
+    "title": "Python 后端开发学习路线",
+    "slug": "python-backend",
+    "summary": "面向会一点 Python 语法、想系统做出后端项目的人。走完这条路线可以独立完成一个带数据库、鉴权和部署的 Web 服务。",
+    "audience": "有其他语言基础，或刚学完 Python 基础语法",
+    "difficulty": "入门 → 进阶",
+    "duration": "约 12 周（每周 10-15 小时）"
+  },
+  "prerequisites": [
+    {
+      "name": "基础编程概念",
+      "description": "变量、循环、条件、函数、基本数据结构，能用任意语言写出 100 行左右的脚本。",
+      "level": "必须"
+    },
+    {
+      "name": "命令行操作",
+      "description": "会在终端切换目录、执行命令，看得懂报错信息并能自己搜索。",
+      "level": "必须"
+    },
+    {
+      "name": "英文文档阅读",
+      "description": "能借助翻译读完官方文档的安装与快速开始章节。",
+      "level": "建议"
+    }
+  ],
+  "stages": [
+    {
+      "title": "阶段一：语言基础与工具链",
+      "goal": "能写出结构清晰、可运行的小脚本，并用规范的方式管理依赖和代码。",
+      "duration": "2-3 周",
+      "checkpoint": "独立完成一个命令行小工具（例如批量重命名文件），代码通过格式化检查并提交到 Git。",
+      "knowledge_points": [
+        {
+          "name": "数据类型与容器",
+          "description": "列表、字典、集合、元组的常用操作与选型依据，是后面所有代码的地基。",
+          "priority": "must",
+          "practice": "手写 20 个容器操作小练习，并对比 list 查找和 dict 查找的复杂度。",
+          "books": [
+            {
+              "title": "Python编程：从入门到实践",
+              "author": "Eric Matthes",
+              "edition": "第 3 版",
+              "note": "第 2-6 章，边读边敲"
+            }
+          ],
+          "videos": [
+            {
+              "title": "Python 零基础入门教程",
+              "url": "https://search.bilibili.com/all?keyword=python%20tutorial",
+              "author": "B站搜索页",
+              "note": "示例数据使用搜索链接，正式生成时由 prompt 约束为真实 BV 链接"
+            }
+          ]
+        },
+        {
+          "name": "函数、模块与包",
+          "description": "参数设计、返回值、import 机制与包结构，决定代码能不能被复用和拆分。",
+          "priority": "must",
+          "practice": "把上一步的脚本拆成 3 个模块，用一个入口文件调用。",
+          "books": [
+            {
+              "title": "Python编程：从入门到实践",
+              "author": "Eric Matthes",
+              "edition": "第 3 版",
+              "note": "第 8-9 章"
+            }
+          ]
+        },
+        {
+          "name": "虚拟环境与依赖管理",
+          "description": "用 venv 或 uv 隔离环境、锁定版本，避免不同项目互相污染。",
+          "priority": "must",
+          "practice": "为一个新项目建虚拟环境，用 requirements.txt 或 pyproject.toml 固定依赖。",
+          "books": [
+            {
+              "title": "Python 编程快速上手",
+              "author": "Al Sweigart",
+              "edition": "第 2 版",
+              "note": "附录中关于环境与模块管理的部分"
+            }
+          ],
+          "videos": [
+            {
+              "title": "uv 包管理工具上手",
+              "url": "https://search.bilibili.com/all?keyword=uv%20python",
+              "author": "B站搜索页",
+              "note": "示例数据使用搜索链接"
+            }
+          ]
+        },
+        {
+          "name": "代码风格与类型注解",
+          "description": "PEP 8、black/ruff 格式化与 typing 标注，让代码可读、可被工具检查。",
+          "priority": "optional",
+          "practice": "给已有脚本补全类型标注，并跑通 ruff check 与 mypy。",
+          "books": [
+            {
+              "title": "流畅的Python",
+              "author": "Luciano Ramalho",
+              "edition": "第 2 版",
+              "note": "第 1、5 章"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "阶段二：工程能力",
+      "goal": "能用版本控制协作、用测试保护代码，出问题时能自己定位。",
+      "duration": "3 周",
+      "checkpoint": "为自己的项目补齐 pytest 测试，覆盖率达到 60% 以上，并在 CI 或本地一键跑通。",
+      "knowledge_points": [
+        {
+          "name": "Git 与协作流程",
+          "description": "分支、提交粒度、PR 流程与冲突解决，是进团队的第一道门槛。",
+          "priority": "must",
+          "practice": "把一个本地项目推到 GitHub，走一遍分支开发 + PR 合并流程。",
+          "books": [
+            {
+              "title": "Git 版本控制管理",
+              "author": "Jon Loeliger、Matthew McCullough",
+              "edition": "第 2 版",
+              "note": "第 2-4 章"
+            }
+          ],
+          "videos": [
+            {
+              "title": "Git 入门到实战",
+              "url": "https://search.bilibili.com/all?keyword=git%20tutorial",
+              "author": "B站搜索页",
+              "note": "示例数据使用搜索链接"
+            }
+          ]
+        },
+        {
+          "name": "单元测试与 pytest",
+          "description": "先写断言再写实现，让重构不再靠肉眼验证。",
+          "priority": "must",
+          "practice": "为阶段一的小工具写 10 个测试用例，覆盖正常与异常分支。",
+          "books": [
+            {
+              "title": "Python测试驱动开发",
+              "author": "Harry Percival",
+              "edition": "第 2 版",
+              "note": "第 1-6 章"
+            }
+          ]
+        },
+        {
+          "name": "日志与调试",
+          "description": "logging 分级配置、断点调试与阅读 traceback，是排障的基本功。",
+          "priority": "must",
+          "practice": "给项目加结构化日志，并故意制造一个异常，用调试器定位到出错行。",
+          "books": [
+            {
+              "title": "Python 编程快速上手",
+              "author": "Al Sweigart",
+              "edition": "第 2 版",
+              "note": "第 10-11 章"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "阶段三：Web 框架与数据",
+      "goal": "能独立实现一组带数据库的 REST 接口，并说清每个设计选择的理由。",
+      "duration": "4-5 周",
+      "checkpoint": "用 FastAPI + SQLAlchemy 完成一个 CRUD 服务，接口有校验、错误处理和测试。",
+      "knowledge_points": [
+        {
+          "name": "HTTP 与 REST 设计",
+          "description": "方法语义、状态码、请求响应报文与资源建模，决定接口好不好用。",
+          "priority": "must",
+          "practice": "为一个“待办清单”设计完整的 REST 接口文档，再对照规范自查。",
+          "books": [
+            {
+              "title": "HTTP权威指南",
+              "author": "David Gourley、Brian Totty",
+              "edition": "第 1 版",
+              "note": "第 1-4 章、第 15 章"
+            }
+          ]
+        },
+        {
+          "name": "FastAPI 路由与依赖注入",
+          "description": "请求校验、依赖注入、异步处理与自动文档，是 Python 后端的主流起点。",
+          "priority": "must",
+          "practice": "把待办清单接口实现出来，并用 /docs 页面完整测一遍。",
+          "books": [
+            {
+              "title": "FastAPI: Modern Python Web Development",
+              "author": "Bill Lubanovic",
+              "edition": "第 1 版",
+              "note": "第 2-5 章"
+            }
+          ],
+          "videos": [
+            {
+              "title": "FastAPI 从入门到部署",
+              "url": "https://search.bilibili.com/all?keyword=fastapi",
+              "author": "B站搜索页",
+              "note": "示例数据使用搜索链接"
+            }
+          ]
+        },
+        {
+          "name": "关系型数据库与 SQL",
+          "description": "建表、索引、连接查询与事务，是后端最核心的外部依赖。",
+          "priority": "must",
+          "practice": "设计待办清单的表结构，写出增删改查 SQL，并用 EXPLAIN 看一次执行计划。",
+          "books": [
+            {
+              "title": "数据库系统概念",
+              "author": "Abraham Silberschatz、Henry F. Korth、S. Sudarshan",
+              "edition": "第 7 版",
+              "note": "第 2-4 章"
+            }
+          ]
+        },
+        {
+          "name": "SQLAlchemy 2.0 ORM",
+          "description": "用模型映射表结构、用 Session 管理事务，避免手写拼接 SQL。",
+          "priority": "must",
+          "practice": "把上一阶段的 SQL 改写成 SQLAlchemy 2.0 写法，并加一个 Alembic 迁移。",
+          "books": [
+            {
+              "title": "SQLAlchemy 2.0 官方文档（中文导读版）",
+              "author": "SQLAlchemy 社区",
+              "edition": "2.0 在线版",
+              "note": "ORM Quick Start 与 Session 基础章节"
+            }
+          ]
+        },
+        {
+          "name": "认证与鉴权（JWT）",
+          "description": "登录态、令牌校验与权限分级，是把服务暴露给真实用户的必要一步。",
+          "priority": "optional",
+          "practice": "给 CRUD 服务加上注册登录，未登录请求返回 401。",
+          "books": [
+            {
+              "title": "HTTP权威指南",
+              "author": "David Gourley、Brian Totty",
+              "edition": "第 1 版",
+              "note": "第 11 章 认证相关部分"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "阶段四：上线与运维",
+      "goal": "能把服务打包上线，并在出问题时看到日志和指标。",
+      "duration": "3 周",
+      "checkpoint": "把 CRUD 服务容器化，部署到一台服务器或云主机上，可从公网访问。",
+      "knowledge_points": [
+        {
+          "name": "容器化与 Docker",
+          "description": "镜像分层、Dockerfile 编写与多阶段构建，解决“在我机器上是好的”。",
+          "priority": "must",
+          "practice": "为项目写 Dockerfile 和 docker-compose.yml，一键拉起服务和数据库。",
+          "books": [
+            {
+              "title": "Docker技术入门与实战",
+              "author": "杨保华、戴王剑、曹亚仑",
+              "edition": "第 3 版",
+              "note": "第 2-5 章"
+            }
+          ]
+        },
+        {
+          "name": "部署与反向代理",
+          "description": "进程管理、Nginx 反向代理与 HTTPS 配置，让服务真正对外可用。",
+          "priority": "must",
+          "practice": "用 Nginx 转发 8000 端口，配置一个域名并申请免费证书。",
+          "books": [
+            {
+              "title": "Linux 命令行大全",
+              "author": "William Shotts",
+              "edition": "第 2 版",
+              "note": "第 1-6 章"
+            }
+          ]
+        },
+        {
+          "name": "可观测性：日志与指标",
+          "description": "集中收集日志、看关键指标与告警，是能不能维护住线上服务的分水岭。",
+          "priority": "optional",
+          "practice": "接入一个日志采集方案，并给接口加上请求耗时统计。",
+          "books": [
+            {
+              "title": "SRE：Google运维解密",
+              "author": "Betsy Beyer 等",
+              "edition": "第 1 版",
+              "note": "第 6 章 监控分布式系统"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "tips": [
+    "每个阶段结束先写 checkpoint 验收，再做下一个阶段，不要一路“学完再说”。",
+    "书本只读与当前知识点相关的章节，读完立刻写代码，避免变成收藏家。",
+    "视频当辅助，遇到卡点再看；用 1.5 倍速，看完当天复写一遍关键代码。",
+    "把每阶段的项目推到 GitHub，用 commit 记录学习进度，也方便复盘。",
+    "每两周回顾一次笔记：删掉已经内化、看不懂又用不上的内容。"
+  ]
+}
