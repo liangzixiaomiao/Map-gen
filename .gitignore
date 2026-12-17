@@ -29,6 +29,7 @@ build/
 # 编辑器与系统
 .idea/
 .vscode/
+.screenshots/
 .DS_Store
 Thumbs.db
 *.log
