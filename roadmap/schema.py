@@ -85,8 +85,9 @@ class Prerequisite(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(description="前置能力名称")
-    description: str = Field(description="需要达到什么程度")
+    description: str | None = Field(default=None, description="需要达到什么程度，可省略")
     level: Literal["必须", "建议"] = Field(default="必须")
+    mastered: bool = Field(default=False, description="true 表示知识池里已经掌握")
 
 
 class Meta(BaseModel):

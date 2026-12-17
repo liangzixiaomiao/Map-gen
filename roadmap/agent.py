@@ -67,12 +67,14 @@ class RoadmapAgent:
         audience: str | None = None,
         duration: str | None = None,
         notes: str = "",
+        pooled: list[str] | None = None,
     ) -> Roadmap:
         system, user = build_prompts(
             topic,
             audience or DEFAULT_AUDIENCE,
             duration or DEFAULT_DURATION,
             notes,
+            pooled=pooled,
         )
         base_messages = [
             {"role": "system", "content": system},

@@ -42,3 +42,16 @@ def render_roadmap(roadmap: Roadmap, out_path: Path) -> Path:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(render_html(roadmap), encoding="utf-8")
     return out_path
+
+
+def render_index(entries: list[dict], out_path: Path, title: str = "学习路线合集") -> Path:
+    """entries: [{"title": ..., "href": ..., "summary": ...}]"""
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    template = _env().get_template("index.html.j2")
+    html = template.render(
+        title=title,
+        entries=entries,
+        generated_at=datetime.now().strftime("%Y-%m-%d"),
+    )
+    out_path.write_text(html, encoding="utf-8")
+    return out_path

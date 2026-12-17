@@ -32,8 +32,10 @@ def build_prompts(
     audience: str = DEFAULT_AUDIENCE,
     duration: str = DEFAULT_DURATION,
     notes: str = "",
+    pooled: list[str] | None = None,
 ) -> tuple[str, str]:
     """生成路线用：返回 (system_prompt, user_prompt)。"""
+    pooled_names = [item.strip() for item in (pooled or []) if item.strip()]
     template = _env().get_template("user.md")
     system = _env().get_template("system.md").render()
     user = template.render(
@@ -41,6 +43,8 @@ def build_prompts(
         audience=audience,
         duration=duration,
         notes=notes.strip(),
+        pooled=pooled_names,
+        pooled_text="\n".join(f"- {name}" for name in pooled_names),
         schema=json_schema_text(),
     )
     return system, user

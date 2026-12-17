@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="generator" content="Map-gen" />
+<title>{{ title }}</title>
+<style>
+:root {
+  --bg: #f5f6fa;
+  --card: #ffffff;
+  --text: #16181d;
+  --muted: #5d6673;
+  --line: #e4e7ee;
+  --accent: #2f6bff;
+  --accent-soft: #eef3ff;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 8px 24px rgba(16, 24, 40, .05);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1117;
+    --card: #161b23;
+    --text: #e8ecf3;
+    --muted: #98a2b3;
+    --line: #262d39;
+    --accent: #6d9bff;
+    --accent-soft: #1b2740;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 980px; margin: 0 auto; padding: 64px 28px 80px; }
+.eyebrow {
+  margin: 0 0 10px;
+  font-size: 12px;
+  letter-spacing: .18em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+h1 { margin: 0; font-size: clamp(26px, 3.4vw, 36px); letter-spacing: -.01em; }
+.sub { margin: 12px 0 0; color: var(--muted); font-size: 14px; }
+.cards {
+  list-style: none;
+  margin: 36px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+.card {
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  transition: transform .15s, border-color .15s;
+}
+.card:hover { transform: translateY(-2px); border-color: var(--accent); }
+.card a {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.card a:hover { color: var(--accent); }
+.card p { margin: 8px 0 0; color: var(--muted); font-size: 13.5px; }
+.card .more { display: inline-block; margin-top: 12px; font-size: 12.5px; color: var(--accent); }
+.footer { margin-top: 48px; color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <p class="eyebrow">Map-gen</p>
+  <h1>{{ title }}</h1>
+  <p class="sub">共 {{ entries | length }} 条学习路线 · 生成于 {{ generated_at }}</p>
+
+  <ul class="cards">
+    {% for item in entries %}
+    <li class="card">
+      <a href="{{ item.href }}">{{ item.title }}</a>
+      {% if item.summary %}<p>{{ item.summary }}</p>{% endif %}
+      <span class="more">打开路线 →</span>
+    </li>
+    {% endfor %}
+  </ul>
+
+  <p class="footer">由 Map-gen 生成。勾选进度会写入本地数据库（需通过本地服务打开）。</p>
+</main>
+</body>
+</html>
