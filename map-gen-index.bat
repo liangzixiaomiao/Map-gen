@@ -11,5 +11,17 @@ if errorlevel 1 (
   exit /b 1
 )
 
+python -c "import jinja2, pydantic" >nul 2>nul
+if errorlevel 1 (
+  echo 首次运行，正在安装依赖（jinja2 / pydantic）...
+  python -m pip install -r "%~dp0requirements.txt"
+  if errorlevel 1 (
+    echo.
+    echo 依赖安装失败，请检查网络后手动执行：python -m pip install -r requirements.txt
+    pause
+    exit /b 1
+  )
+)
+
 python main.py index %*
 if errorlevel 1 pause
