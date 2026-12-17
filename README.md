@@ -15,7 +15,7 @@
 
 ## 环境要求
 
-- Windows 10/11（`map-gen*.bat` 和图形界面仅限 Windows；Mac/Linux 只能用 `python main.py ...`）
+- Windows 10/11（`map-gen.bat` 和图形界面仅限 Windows；Mac/Linux 只能用 `python main.py ...`）
 - Python 3.10 及以上
 - 一个 OpenAI 兼容的模型接口与 API Key（默认 `https://api.deepseek.com/v1` + `deepseek-chat`）
 
@@ -45,7 +45,8 @@ map-gen
 | 命令 | 说明 |
 | --- | --- |
 | `map-gen` | 交互模式：输入主题 → 回答澄清问题 → 生成路线 |
-| `map-gen "Python 后端开发"` | 快速模式：带主题直接生成 |
+| `map-gen "Python 后端开发"` | 快速模式：带主题直接生成（不追问） |
+| `map-gen generate -t "Rust"` | 与快速模式等价的显式子命令写法 |
 | `map-gen pool` | 查看知识池 |
 | `map-gen pool -add "闭包" -rm "旧知识"` | 新增 / 删除知识池条目 |
 | `map-gen pool -gui` | 图形界面管理知识池（搜索、重命名、删除） |
@@ -53,17 +54,47 @@ map-gen
 | `map-gen index -gui` | 弹窗勾选要收录的 HTML |
 | `map-gen serve` | 只启动本地服务（进度与知识池需要它写库） |
 | `map-gen render -d x.json` | 把已有 JSON 渲染成 HTML |
+| `map-gen validate -d x.json` | 校验一份路线 JSON 是否合法 |
+| `map-gen prompt -t "Rust"` | 导出给模型的 prompt（调试用） |
 
 子命令也支持单横线写法：`map-gen -pool`、`map-gen -index` 等价于 `map-gen pool`、`map-gen index`。
 
 生成的 HTML 默认落在**当前目录**，`-o` 可指定其他路径。
 
-常用参数：
+### 生成相关参数
+
+| 参数 | 说明 |
+| --- | --- |
+| `--audience` | 目标人群，如「零基础」「有其他语言基础」 |
+| `--duration` | 可投入时间，如「每周 10 小时」 |
+| `--notes` | 额外要求，如「只想学能落地的部分」 |
+| `-o / --out` | 输出路径，默认当前目录 `<slug>.html` |
+| `--api-key` | 本次使用的 Key，优先于 `.env` |
+| `--base` | 本次使用的接口地址，如 `https://api.deepseek.com/v1` |
+| `--no-open` | 生成后不自动打开浏览器 |
+| `--no-serve` | 不启动本地服务，直接以 `file://` 打开 |
 
 ```bat
-map-gen "Go 并发" --audience 有其他语言基础 --duration 每周 10 小时 -o D:\notes\go.html
+map-gen "Go 并发" --audience 有其他语言基础 --duration 每周 10 小时 --notes "偏实战" -o D:\notes\go.html
 map-gen "Rust" --api-key sk-xxx --base https://api.deepseek.com/v1
 ```
+
+### index 参数
+
+| 参数 | 说明 |
+| --- | --- |
+| `-o / --out` | 输出路径，默认当前目录 `index.html` |
+| `--title` | 入口页标题，默认「学习路线合集」 |
+| `-gui` | 弹窗浏览目录、勾选要收录的 HTML |
+| `--no-open` | 生成后不打开 |
+| `--no-serve` | 不用本地服务打开 |
+
+### serve 参数
+
+| 参数 | 说明 |
+| --- | --- |
+| `--port` | 指定端口，默认 `8765`；被占用时自动换一个 |
+| 位置参数 | 启动后顺便打开的页面，如 `map-gen serve out\go.html` |
 
 ## 配置
 
@@ -84,10 +115,19 @@ LLM_MODEL=deepseek-chat
 
 页面通过本地服务（`http://127.0.0.1:8765`，端口被占用会自动换）读写进度。单独双击 HTML 时无法写磁盘，会退化成浏览器本地存储，页面上会有提示。
 
+## 生成的页面怎么用
+
+- **勾选「已掌握」**：卡片变绿，顶部完成进度和阶段计数同步更新；通过本地服务打开时会写入 `data/mapgen.db`，并自动加入知识池
+- **左侧目录**：滚动时自动高亮当前阶段；窄屏下变成顶部标签
+- **只看必备**：一键隐藏所有选修知识点
+- **深色模式**：跟随系统自动切换，无需设置
+- **打印 / 存 PDF**：自动隐藏侧边栏、勾选框和提示条
+- 顶部出现黄色提示条，说明当前是 `file://` 打开，勾选只存在浏览器里，不会入池
+
 ## 目录结构
 
 ```
-main.py                 CLI 入口（交互 / 快速 / pool / index / serve）
+main.py                 CLI 入口（交互 / 快速 / generate / pool / index / serve / render / validate / prompt）
 roadmap/
   schema.py             学习路线的数据结构（AI 填充的契约）
   agent.py              澄清 + 生成 + 校验失败自动修正
@@ -109,7 +149,11 @@ map-gen.bat             唯一命令入口（内部按子命令分发）
 
 - **双击 exe 提示「Windows 已保护你的电脑」**：installer 没有代码签名，点「更多信息 → 仍要运行」即可
 - **找不到 python**：装 Python 3.10+ 并勾选「Add to PATH」
+- **生成失败（401 / 403 / 余额不足）**：终端会打印接口返回的原始错误，先核对 `LLM_API_KEY`、`LLM_BASE_URL` 和账户余额
+- **模型输出格式不对**：程序会自动带着错误信息让模型重试，最多 2 轮，仍然失败才报错退出
 - **端口被占用**：会自动换端口，终端里会打印实际地址
 - **installer 下载 404**：仓库必须是 public，且默认分支是 `main`
 - **知识池没生效**：匹配按名称去空格、忽略大小写，名称差异过大会被当成新知识
-- **想清空进度**：删除 `data/mapgen.db` 即可（会连带清空知识池）
+- **换电脑 / 备份进度**：复制 `data/mapgen.db` 即可
+- **想清空进度**：删除 `data/mapgen.db`（会连带清空知识池）
+- **查全部参数**：`map-gen -h`，子命令用 `map-gen pool -h`、`map-gen index -h` 等
