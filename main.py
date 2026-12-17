@@ -107,7 +107,7 @@ def run_generation(
 
 
 def run_quick(args: argparse.Namespace) -> None:
-    settings = load_settings(args.api_key)
+    settings = load_settings(args.api_key, args.base)
     run_generation(
         settings=settings,
         topic=args.topic,
@@ -120,7 +120,7 @@ def run_quick(args: argparse.Namespace) -> None:
 
 
 def run_interactive(args: argparse.Namespace) -> None:
-    settings = load_settings(args.api_key)
+    settings = load_settings(args.api_key, args.base)
     print("Map-gen · 学习路线生成器")
     print(f"模型：{settings.model} @ {settings.base_url}")
     print("直接回车退出。\n")
@@ -204,6 +204,7 @@ def add_generate_options(parser: argparse.ArgumentParser, positional: bool) -> N
     parser.add_argument("--duration", help="可投入时间，例如“每周 10 小时”")
     parser.add_argument("--notes", help="额外要求")
     parser.add_argument("--api-key", help="本次使用的 API Key，缺省读取 .env 或环境变量")
+    parser.add_argument("--base", "-base", dest="base", help="本次使用的模型接口地址，如 https://api.deepseek.com/v1")
     parser.add_argument("-o", "--out", help="输出路径，默认 output/<slug>.html")
     parser.add_argument("--no-open", action="store_true", help="生成后不自动打开浏览器")
 

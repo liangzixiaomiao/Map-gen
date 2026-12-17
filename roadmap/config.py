@@ -44,7 +44,10 @@ def parse_env_file(path: Path) -> dict[str, str]:
     return values
 
 
-def load_settings(api_key_override: str | None = None) -> Settings:
+def load_settings(
+    api_key_override: str | None = None,
+    base_url_override: str | None = None,
+) -> Settings:
     env_file = parse_env_file(ENV_FILE)
 
     def pick(name: str, default: str = "") -> str:
@@ -54,8 +57,12 @@ def load_settings(api_key_override: str | None = None) -> Settings:
     if not api_key:
         raise ConfigError(MISSING_KEY_HINT)
 
+    base_url = (base_url_override or "").strip() or pick("LLM_BASE_URL", DEFAULT_BASE_URL)
+    if not base_url.startswith(("http://", "https://")):
+        raise ConfigError(f"接口地址必须以 http:// 或 https:// 开头：{base_url}")
+
     return Settings(
         api_key=api_key,
-        base_url=pick("LLM_BASE_URL", DEFAULT_BASE_URL).rstrip("/"),
+        base_url=base_url.rstrip("/"),
         model=pick("LLM_MODEL", DEFAULT_MODEL),
     )
