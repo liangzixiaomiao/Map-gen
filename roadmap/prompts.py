@@ -1,4 +1,4 @@
-"""构建交给大模型的 prompt（当前不发起任何模型调用）。"""
+"""构建交给大模型的 prompt。"""
 
 import json
 from pathlib import Path
@@ -9,6 +9,18 @@ from .schema import Roadmap
 
 PROMPT_DIR = Path(__file__).resolve().parent.parent / "prompts"
 
+DEFAULT_AUDIENCE = "未指定（按零基础设计）"
+DEFAULT_DURATION = "未指定（按每周 10-15 小时设计）"
+
+
+def _env() -> Environment:
+    return Environment(
+        loader=FileSystemLoader(str(PROMPT_DIR)),
+        trim_blocks=True,
+        lstrip_blocks=True,
+        keep_trailing_newline=True,
+    )
+
 
 def json_schema_text() -> str:
     """由 pydantic 模型直接生成 JSON Schema，保证 prompt 与数据字段同步。"""
@@ -17,19 +29,14 @@ def json_schema_text() -> str:
 
 def build_prompts(
     topic: str,
-    audience: str = "未指定（按零基础设计）",
-    duration: str = "未指定（按每周 10-15 小时设计）",
+    audience: str = DEFAULT_AUDIENCE,
+    duration: str = DEFAULT_DURATION,
     notes: str = "",
 ) -> tuple[str, str]:
-    """返回 (system_prompt, user_prompt)。"""
-    env = Environment(
-        loader=FileSystemLoader(str(PROMPT_DIR)),
-        trim_blocks=True,
-        lstrip_blocks=True,
-        keep_trailing_newline=True,
-    )
-    system = env.get_template("system.md").render()
-    user = env.get_template("user.md").render(
+    """生成路线用：返回 (system_prompt, user_prompt)。"""
+    template = _env().get_template("user.md")
+    system = _env().get_template("system.md").render()
+    user = template.render(
         topic=topic,
         audience=audience,
         duration=duration,
@@ -37,3 +44,9 @@ def build_prompts(
         schema=json_schema_text(),
     )
     return system, user
+
+
+def build_clarify_prompt(topic: str, max_questions: int = 3) -> tuple[str, str]:
+    """澄清主题用：返回 (system_prompt, user_prompt)。"""
+    system = _env().get_template("clarify.md").render(max_questions=max_questions)
+    return system, f"学习主题：{topic}"
