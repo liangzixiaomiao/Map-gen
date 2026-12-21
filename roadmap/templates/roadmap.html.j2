@@ -395,6 +395,47 @@ a.res-name { color: var(--accent); }
 }
 .checkpoint span { color: var(--text); font-weight: 600; margin-right: 8px; }
 
+/* 专业名词悬浮简介 */
+.term {
+  position: relative;
+  border-bottom: 1px dashed rgba(47, 107, 255, .5);
+  cursor: help;
+}
+.term-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  width: max-content;
+  max-width: min(280px, 70vw);
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: #1d2432;
+  color: #f1f5fb;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.6;
+  text-align: left;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 4px);
+  transition: opacity .12s, transform .12s, visibility .12s;
+  pointer-events: none;
+  z-index: 40;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .3);
+}
+.term:hover .term-tip,
+.term:focus-visible .term-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+@media (prefers-color-scheme: dark) {
+  .term { border-bottom-color: rgba(109, 155, 255, .45); }
+  .term-tip { background: #263042; }
+}
+
 /* 学习建议 */
 .tips { margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
 .tips li { margin-bottom: 8px; }
@@ -456,6 +497,8 @@ body.only-must .kp--optional { display: none; }
   .layout { display: block; max-width: none; padding: 0; }
   .kp, .prereq-row, .res-item { box-shadow: none; break-inside: avoid; }
   .kp-check { display: none; }
+  .term { border-bottom: 0; }
+  .term-tip { display: none; }
   a { color: #000; text-decoration: underline; }
 }
 </style>
@@ -657,6 +700,9 @@ body.only-must .kp--optional { display: none; }
   </main>
 </div>
 <div id="toast"></div>
+{% if glossary %}
+<script id="glossary-data" type="application/json">{{ glossary | tojson }}</script>
+{% endif %}
 <script>
 (function () {
   'use strict';
@@ -850,6 +896,104 @@ body.only-must .kp--optional { display: none; }
   // 搜索 / 只看未掌握
   if (searchBox) searchBox.addEventListener('input', applyFilter);
   if (onlyTodo) onlyTodo.addEventListener('change', applyFilter);
+
+  // 专业名词悬浮简介：把正文中出现的 glossary 词包成带提示的 span
+  (function () {
+    var dataEl = document.getElementById('glossary-data');
+    if (!dataEl) return;
+    var glossary;
+    try { glossary = JSON.parse(dataEl.textContent || '[]'); } catch (err) { return; }
+    if (!glossary || !glossary.length) return;
+
+    function escapeRe(text) {
+      return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    var matchers = [];
+    glossary.forEach(function (item) {
+      if (!item || !item.term || !item.brief) return;
+      var term = String(item.term).trim();
+      var brief = String(item.brief).trim();
+      if (!term || !brief) return;
+      // 含英文的词加边界，避免 Go 命中 Google；中文按原文匹配
+      var pattern = /[A-Za-z]/.test(term)
+        ? '(?<![A-Za-z0-9])' + escapeRe(term) + '(?![A-Za-z0-9])'
+        : escapeRe(term);
+      matchers.push({ re: new RegExp(pattern, 'i'), brief: brief, length: term.length });
+    });
+    matchers.sort(function (a, b) { return b.length - a.length; });
+    if (!matchers.length) return;
+
+    var SKIP_TAGS = {
+      A: 1, CODE: 1, PRE: 1, SCRIPT: 1, STYLE: 1,
+      TEXTAREA: 1, INPUT: 1, SELECT: 1, BUTTON: 1, NOSCRIPT: 1
+    };
+    var SKIP_SELECTORS = [
+      '.term', '.toc', '.kp-check', '.stage-progress', '.search',
+      '.hero', '.footer', '#toast', '.offline-note', '.filter-hint'
+    ];
+
+    function skipped(el) {
+      if (!el || !el.nodeName) return true;
+      if (SKIP_TAGS[el.nodeName.toUpperCase()]) return true;
+      for (var i = 0; i < SKIP_SELECTORS.length; i++) {
+        if (el.closest && el.closest(SKIP_SELECTORS[i])) return true;
+      }
+      return false;
+    }
+
+    function pick(text) {
+      var best = null;
+      for (var i = 0; i < matchers.length; i++) {
+        matchers[i].re.lastIndex = 0;
+        var found = matchers[i].re.exec(text);
+        if (!found) continue;
+        if (!best || found.index < best.index ||
+            (found.index === best.index && found[0].length > best.word.length)) {
+          best = { index: found.index, word: found[0], brief: matchers[i].brief };
+        }
+      }
+      return best;
+    }
+
+    function wrap(node) {
+      var text = node.nodeValue;
+      var match = pick(text);
+      if (!match) return;
+      var frag = document.createDocumentFragment();
+      var cursor = 0;
+      while (match) {
+        if (match.index > cursor) {
+          frag.appendChild(document.createTextNode(text.slice(cursor, match.index)));
+        }
+        var term = document.createElement('span');
+        term.className = 'term';
+        term.tabIndex = 0;
+        term.textContent = match.word;
+        var tip = document.createElement('span');
+        tip.className = 'term-tip';
+        tip.textContent = match.brief;
+        term.appendChild(tip);
+        frag.appendChild(term);
+        cursor = match.index + match.word.length;
+        match = pick(text.slice(cursor));
+        if (match) match.index += cursor;
+      }
+      if (cursor < text.length) frag.appendChild(document.createTextNode(text.slice(cursor)));
+      if (node.parentNode) node.parentNode.replaceChild(frag, node);
+    }
+
+    var root = document.querySelector('main') || document.body;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (node) {
+        if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+        return skipped(node.parentElement) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+      }
+    }, false);
+    var nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(wrap);
+  })();
 })();
 </script>
 </body>

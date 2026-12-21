@@ -112,6 +112,15 @@ class Schedule(BaseModel):
     slots: list[ScheduleSlot] = Field(default_factory=list)
 
 
+class GlossaryTerm(BaseModel):
+    """专业名词的一句话简介，页面会在正文中加悬浮提示。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    term: str = Field(description="专业名词，写法必须与正文完全一致")
+    brief: str = Field(description="一句话简介，不超过 40 字，讲清是什么或解决什么问题")
+
+
 class Meta(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -132,4 +141,7 @@ class Roadmap(BaseModel):
     prerequisites: list[Prerequisite] = Field(default_factory=list)
     stages: list[Stage] = Field(min_length=1)
     tips: list[str] = Field(default_factory=list)
+    glossary: list[GlossaryTerm] = Field(
+        default_factory=list, description="正文里出现的专业名词及一句话简介；页面会在正文中加悬浮提示"
+    )
     schedule: Schedule | None = Field(default=None, description="时间表；为空表示不排具体日期")

@@ -104,6 +104,7 @@ def render_html(roadmap: Roadmap) -> str:
         rm=roadmap,
         stats=collect_stats(roadmap),
         timeline=timeline_map(roadmap),
+        glossary=[{"term": item.term, "brief": item.brief} for item in roadmap.glossary],
         generated_at=datetime.now().strftime("%Y-%m-%d"),
     )
     if has_math(roadmap):
