@@ -11,9 +11,9 @@ if errorlevel 1 (
   exit /b 1
 )
 
-python -c "import jinja2, pydantic" >nul 2>nul
+python -c "import jinja2, pydantic, webview" >nul 2>nul
 if errorlevel 1 (
-  echo 首次运行，正在安装依赖（jinja2 / pydantic）...
+  echo 首次运行，正在安装依赖（jinja2 / pydantic / pywebview）...
   python -m pip install -r "%~dp0requirements.txt"
   if errorlevel 1 (
     echo.
@@ -23,5 +23,9 @@ if errorlevel 1 (
   )
 )
 
-python main.py %*
+if "%~1"=="" (
+  python main.py gui
+) else (
+  python main.py %*
+)
 if errorlevel 1 pause

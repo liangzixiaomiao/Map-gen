@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Map-gen · 学习路线生成器</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">M</div>
+      <div class="brand-text">
+        <strong>Map-gen</strong>
+        <span>学习路线生成器</span>
+      </div>
+    </div>
+
+    <nav class="nav" id="nav">
+      <button class="nav-item is-active" data-page="generate">
+        <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        <span>生成路线</span>
+      </button>
+      <button class="nav-item" data-page="history">
+        <svg viewBox="0 0 24 24"><path d="M4 7h6l2 2h8v10H4z"/></svg>
+        <span>我的路线</span>
+      </button>
+      <button class="nav-item" data-page="overview">
+        <svg viewBox="0 0 24 24"><path d="M5 19V9M11 19V5M17 19v-7"/></svg>
+        <span>学习总览</span>
+      </button>
+      <button class="nav-item" data-page="pool">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+        <span>知识池</span>
+      </button>
+      <button class="nav-item" data-page="index">
+        <svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>
+        <span>入口索引</span>
+      </button>
+      <button class="nav-item" data-page="export">
+        <svg viewBox="0 0 24 24"><path d="M12 4v10M8 10l4 4 4-4M5 18h14"/></svg>
+        <span>导出 / 校验</span>
+      </button>
+      <button class="nav-item" data-page="settings">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.4M12 18.6V21M4.8 7.8l2 1.2M17.2 15l2 1.2M4.8 16.2l2-1.2M17.2 9l2-1.2"/></svg>
+        <span>设置</span>
+      </button>
+    </nav>
+
+    <div class="side-foot">
+      <p><span class="dot" id="dot-model"></span><span id="foot-model">模型：未配置</span></p>
+      <p><span class="dot" id="dot-service"></span><span id="foot-service">本地服务：未启动</span></p>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="page-head">
+      <div>
+        <h1 id="page-title">生成路线</h1>
+        <p id="page-sub">输入想学的方向，先澄清歧义，再生成可以照着学的路线。</p>
+      </div>
+    </header>
+
+    <!-- 生成 -->
+    <section class="page is-active" id="page-generate">
+      <div class="card">
+        <div class="field">
+          <label for="topic">学习主题</label>
+          <input id="topic" type="text" placeholder="例如：Python 后端开发 / Rust 异步编程" autocomplete="off" />
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="audience">目标人群</label>
+            <input id="audience" type="text" placeholder="零基础 / 有其他语言基础" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="duration">可投入时间</label>
+            <input id="duration" type="text" placeholder="每周 10 小时" autocomplete="off" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="notes">额外要求</label>
+          <textarea id="notes" rows="2" placeholder="偏实战 / 只学能落地的部分"></textarea>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="format">输出格式</label>
+            <select id="format">
+              <option value="html">HTML（可勾选进度）</option>
+              <option value="pdf">PDF</option>
+              <option value="markdown">Markdown</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="out-dir">输出目录</label>
+            <div class="input-row">
+              <input id="out-dir" type="text" placeholder="默认输出到项目 output 目录" readonly />
+              <button class="btn ghost" id="pick-out" type="button">选择</button>
+            </div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="plan-kind">计划形式</label>
+            <select id="plan-kind">
+              <option value="plan">计划表（按阶段顺序，不排日期）</option>
+              <option value="timeline">时间表（排到具体日期）</option>
+            </select>
+          </div>
+          <div class="field" id="start-field" hidden>
+            <label for="start-date">开始日期</label>
+            <input id="start-date" type="date" />
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="btn-generate" type="button">开始生成</button>
+          <button class="btn ghost" id="btn-generate-fast" type="button">跳过澄清直接生成</button>
+          <button class="btn ghost" id="btn-cancel" type="button" disabled>取消</button>
+          <span class="hint">会先追问有歧义的地方，确认后再生成。</span>
+        </div>
+      </div>
+
+      <div class="card log-card">
+        <div class="log-head">
+          <span>运行日志</span>
+          <div class="log-tools">
+            <span class="spinner" id="spinner" hidden></span>
+            <button class="link" id="clear-log" type="button">清空</button>
+          </div>
+        </div>
+        <div class="log" id="log"><p class="log-empty">等待开始…</p></div>
+      </div>
+
+      <div class="card result" id="generate-result" hidden></div>
+    </section>
+
+    <!-- 我的路线 -->
+    <section class="page" id="page-history">
+      <div class="card">
+        <div class="toolbar">
+          <input id="history-search" type="search" placeholder="搜索标题或文件名" autocomplete="off" />
+          <button class="btn ghost" id="history-refresh" type="button">刷新</button>
+          <span class="count" id="history-count"></span>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th>标题</th><th>格式</th><th>更新时间</th><th class="col-actions"></th></tr>
+            </thead>
+            <tbody id="history-body"></tbody>
+          </table>
+        </div>
+        <p class="empty" id="history-empty" hidden>output 目录里还没有路线，先到「生成路线」生成一条。</p>
+        <p class="hint" id="history-folder"></p>
+      </div>
+      <div class="card result" id="history-result" hidden></div>
+    </section>
+
+    <!-- 学习总览 -->
+    <section class="page" id="page-overview">
+      <div class="card">
+        <div class="toolbar">
+          <button class="btn ghost" id="overview-refresh" type="button">刷新</button>
+          <button class="btn ghost" id="overview-export" type="button">导出 CSV</button>
+          <span class="count" id="overview-count"></span>
+        </div>
+        <div class="metrics" id="overview-metrics"></div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th>路线</th><th>进度</th><th>已掌握</th><th>最近更新</th></tr>
+            </thead>
+            <tbody id="overview-body"></tbody>
+          </table>
+        </div>
+        <p class="empty" id="overview-empty" hidden>还没有学习记录：先生成一条路线，再在页面里勾选「已掌握」。</p>
+      </div>
+    </section>
+
+    <!-- 知识池 -->
+    <section class="page" id="page-pool">
+      <div class="card">
+        <div class="toolbar">
+          <input id="pool-search" type="search" placeholder="搜索知识点" autocomplete="off" />
+          <button class="btn primary" id="pool-add" type="button">添加</button>
+          <button class="btn ghost" id="pool-refresh" type="button">刷新</button>
+          <button class="btn ghost" id="pool-dedupe" type="button">去重</button>
+          <button class="btn ghost" id="pool-import" type="button">导入</button>
+          <button class="btn ghost" id="pool-export" type="button">导出</button>
+          <span class="count" id="pool-count"></span>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th>知识点</th><th>来源</th><th>加入时间</th><th class="col-actions"></th></tr>
+            </thead>
+            <tbody id="pool-body"></tbody>
+          </table>
+        </div>
+        <p class="empty" id="pool-empty" hidden>知识池是空的。点「添加」或在生成页面勾选「已掌握」。</p>
+      </div>
+    </section>
+
+    <!-- 入口索引 -->
+    <section class="page" id="page-index">
+      <div class="card">
+        <div class="field">
+          <label for="index-dir">扫描目录</label>
+          <div class="input-row">
+            <input id="index-dir" type="text" placeholder="选择包含路线 HTML 的目录" readonly />
+            <button class="btn ghost" id="index-pick" type="button">选择</button>
+            <button class="btn ghost" id="index-scan" type="button" disabled>扫描</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="index-title">入口页标题</label>
+            <input id="index-title" type="text" value="学习路线合集" />
+          </div>
+          <div class="field">
+            <label for="index-out">输出目录</label>
+            <div class="input-row">
+              <input id="index-out" type="text" placeholder="默认与扫描目录相同" readonly />
+              <button class="btn ghost" id="index-out-pick" type="button">选择</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <label class="check"><input type="checkbox" id="index-all" /> 全选</label>
+          <span class="count" id="index-count">尚未扫描</span>
+          <button class="btn primary" id="index-build" type="button" disabled>生成入口页</button>
+        </div>
+        <ul class="file-list" id="index-files"></ul>
+      </div>
+
+      <div class="card result" id="index-result" hidden></div>
+    </section>
+
+    <!-- 导出 / 校验 -->
+    <section class="page" id="page-export">
+      <div class="card">
+        <div class="field">
+          <label for="json-path">路线 JSON</label>
+          <div class="input-row">
+            <input id="json-path" type="text" placeholder="选择已有的路线 JSON" readonly />
+            <button class="btn ghost" id="json-pick" type="button">选择</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="export-format">输出格式</label>
+            <select id="export-format">
+              <option value="html">HTML</option>
+              <option value="pdf">PDF</option>
+              <option value="markdown">Markdown</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="export-out">输出目录</label>
+            <div class="input-row">
+              <input id="export-out" type="text" placeholder="默认项目 output 目录" readonly />
+              <button class="btn ghost" id="export-out-pick" type="button">选择</button>
+            </div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="export-render" type="button">渲染</button>
+          <button class="btn ghost" id="export-validate" type="button">仅校验</button>
+          <span class="hint" id="export-hint"></span>
+        </div>
+      </div>
+      <div class="card result" id="export-result" hidden></div>
+    </section>
+
+    <!-- 设置 -->
+    <section class="page" id="page-settings">
+      <div class="card">
+        <div class="field">
+          <label for="api-key">API Key</label>
+          <input id="api-key" type="password" placeholder="sk-..." autocomplete="off" />
+          <p class="hint" id="key-hint">保存在项目根目录的 .env，不会提交到仓库。</p>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="api-base">接口地址</label>
+            <input id="api-base" type="text" placeholder="https://api.deepseek.com/v1" />
+          </div>
+          <div class="field">
+            <label for="api-model">模型</label>
+            <input id="api-model" type="text" placeholder="deepseek-chat" />
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="save-key" type="button">保存 API Key</button>
+          <button class="btn ghost" id="save-model" type="button">保存接口配置</button>
+          <span class="hint" id="settings-hint"></span>
+        </div>
+        <p class="hint" id="model-hint"></p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-card">
+    <header>
+      <h3 id="modal-title"></h3>
+      <button class="icon-btn" id="modal-close" type="button" aria-label="关闭">×</button>
+    </header>
+    <div class="modal-body" id="modal-body"></div>
+    <footer id="modal-foot"></footer>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

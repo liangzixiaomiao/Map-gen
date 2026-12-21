@@ -8,12 +8,20 @@ import json
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from . import store
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PORT = 8765
+
+# 本地服务只托管生成的页面，这些目录和所有点文件一律不对外
+BLOCKED_DIRS = {"data", "__pycache__", "build", "dist", ".venv", "venv", ".idea", ".vscode", ".screenshots"}
+
+
+def is_blocked_path(raw_path: str) -> bool:
+    parts = [part for part in unquote(raw_path).replace("\\", "/").split("/") if part]
+    return any(part.startswith(".") or part in BLOCKED_DIRS for part in parts)
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -63,6 +71,9 @@ class Handler(SimpleHTTPRequestHandler):
                 self._send_json({"pool": store.list_pool(conn)})
             finally:
                 conn.close()
+            return
+        if is_blocked_path(parsed.path):
+            self._send_json({"error": "禁止访问"}, 403)
             return
         super().do_GET()
 

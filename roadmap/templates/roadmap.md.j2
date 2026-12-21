@@ -1,0 +1,78 @@
+# {{ rm.meta.title }}
+
+> {{ rm.meta.summary }}
+
+- 适合人群：{{ rm.meta.audience }}
+- 建议周期：{{ rm.meta.duration }}
+- 难度：{{ rm.meta.difficulty }}
+- 规模：{{ rm.stages | length }} 个阶段 · {{ stats.kp_total }} 个知识点（必备 {{ stats.kp_must }}）· {{ stats.books }} 本书 · {{ stats.videos }} 门课
+{% if rm.schedule %}
+- 时间表：{{ rm.schedule.start }} → {{ rm.schedule.end }}{{ ('（每周 ' ~ rm.schedule.weekly_hours ~ '）') if rm.schedule.weekly_hours else '' }}
+{% endif %}
+
+## 前置知识
+
+{% if rm.prerequisites %}
+{% for p in rm.prerequisites %}
+- **{{ p.name }}**（{{ '已掌握' if p.mastered else p.level }}）{{ ('：' ~ p.description) if p.description else '' }}
+{% endfor %}
+{% else %}
+这条路线不要求额外的前置知识。
+{% endif %}
+
+## 学习路径
+
+{% for s in rm.stages %}
+### {{ loop.index }}. {{ s.title }}
+
+- 阶段目标：{{ s.goal }}
+{% if s.duration %}
+- 建议投入：{{ s.duration }}
+{% endif %}
+{% if timeline.get(s.title) %}
+- 时间：{{ timeline[s.title].start }} → {{ timeline[s.title].end }}（{{ '%g' | format(timeline[s.title].weeks) }} 周）
+{% endif %}
+
+{% for kp in s.knowledge_points %}
+#### {{ kp.name }}（{{ '选修' if kp.priority == 'optional' else '必备' }}）
+
+{{ kp.description }}
+{% if kp.practice %}
+
+**动手练习**：{{ kp.practice }}
+{% endif %}
+{% if kp.books %}
+
+参考书籍：
+
+{% for b in kp.books %}
+- 《{{ b.title }}》 — {{ b.author }} · {{ b.edition }}{{ ('（重点：' ~ b.note ~ '）') if b.note else '' }}{{ (' [链接](' ~ b.url ~ ')') if b.url else '' }}
+{% endfor %}
+{% endif %}
+{% if kp.videos %}
+
+B站网课：
+
+{% for v in kp.videos %}
+{% set meta = [v.author, v.duration] | select | join(' · ') %}
+- [{{ v.title }}]({{ v.url }}){{ (' — ' ~ meta) if meta else '' }}{{ ('（建议：' ~ v.note ~ '）') if v.note else '' }}
+{% endfor %}
+{% endif %}
+
+{% endfor %}
+{% if s.checkpoint %}
+阶段验收：{{ s.checkpoint }}
+
+{% endif %}
+{% endfor %}
+{% if rm.tips %}
+## 学习建议
+
+{% for t in rm.tips %}
+- {{ t }}
+{% endfor %}
+
+{% endif %}
+---
+
+由 Map-gen 生成 · {{ generated_at }}。勾选进度需在 HTML 页面中进行。

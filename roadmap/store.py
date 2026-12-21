@@ -4,6 +4,8 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
+from .pool import find_match
+
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = ROOT / "data" / "mapgen.db"
 
@@ -52,7 +54,7 @@ def add_to_pool(conn: sqlite3.Connection, name: str, source: str = "") -> bool:
     name = name.strip()
     if not name:
         return False
-    if conn.execute("SELECT 1 FROM pool WHERE name = ?", (name,)).fetchone():
+    if find_match(name, [row["name"] for row in conn.execute("SELECT name FROM pool")]) is not None:
         return False
     conn.execute(
         "INSERT INTO pool (name, source, created_at) VALUES (?, ?, ?)",
@@ -70,11 +72,38 @@ def remove_from_pool(conn: sqlite3.Connection, name: str) -> bool:
 
 def rename_in_pool(conn: sqlite3.Connection, old: str, new: str) -> bool:
     new = new.strip()
+    old = old.strip()
     if not new:
         return False
-    cursor = conn.execute("UPDATE pool SET name = ? WHERE name = ?", (new, old.strip()))
+    others = [row["name"] for row in conn.execute("SELECT name FROM pool WHERE name != ?", (old,))]
+    if find_match(new, others) is not None:
+        return False
+    cursor = conn.execute("UPDATE pool SET name = ? WHERE name = ?", (new, old))
     conn.commit()
     return cursor.rowcount > 0
+
+
+def dedupe_pool(conn: sqlite3.Connection) -> list[dict]:
+    """把算同一个知识点的多条记录合并进最早那条，学习进度一并迁移。"""
+    rows = conn.execute("SELECT name FROM pool ORDER BY created_at, name").fetchall()
+    kept: list[str] = []
+    merged: list[dict] = []
+    for row in rows:
+        name = row["name"]
+        match = find_match(name, kept)
+        if match is None:
+            kept.append(name)
+            continue
+        for progress in conn.execute("SELECT slug, done, updated_at FROM progress WHERE name = ?", (name,)):
+            conn.execute(
+                "INSERT OR IGNORE INTO progress (slug, name, done, updated_at) VALUES (?, ?, ?, ?)",
+                (progress["slug"], match, progress["done"], progress["updated_at"]),
+            )
+        conn.execute("DELETE FROM progress WHERE name = ?", (name,))
+        conn.execute("DELETE FROM pool WHERE name = ?", (name,))
+        merged.append({"name": name, "merged_into": match})
+    conn.commit()
+    return merged
 
 
 def set_progress(conn: sqlite3.Connection, slug: str, name: str, done: bool) -> None:
@@ -86,8 +115,19 @@ def set_progress(conn: sqlite3.Connection, slug: str, name: str, done: bool) -> 
     conn.commit()
     if done:
         add_to_pool(conn, name, source=slug)
+    else:
+        # 只有这条路线自己带进池的记录才回收，避免误删别处加入的知识点
+        conn.execute("DELETE FROM pool WHERE name = ? AND source = ?", (name, slug))
+        conn.commit()
 
 
 def done_names(conn: sqlite3.Connection, slug: str) -> list[str]:
     rows = conn.execute("SELECT name FROM progress WHERE slug = ? AND done = 1", (slug,)).fetchall()
     return [row["name"] for row in rows]
+
+
+def list_progress(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        "SELECT slug, name, done, updated_at FROM progress ORDER BY updated_at DESC"
+    ).fetchall()
+    return [dict(row) for row in rows]

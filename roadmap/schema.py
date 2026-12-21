@@ -90,6 +90,28 @@ class Prerequisite(BaseModel):
     mastered: bool = Field(default=False, description="true 表示知识池里已经掌握")
 
 
+class ScheduleSlot(BaseModel):
+    """一个阶段在时间表里的起止日期。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    stage: str = Field(description="阶段标题，与 stages 里的一致")
+    start: str = Field(description="开始日期，YYYY-MM-DD")
+    end: str = Field(description="结束日期，YYYY-MM-DD")
+    weeks: float = Field(description="这一段安排的周数")
+
+
+class Schedule(BaseModel):
+    """时间表：把阶段排到具体日期上。没有这个字段就表示只排顺序、不排日期。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    start: str = Field(description="开始日期，YYYY-MM-DD")
+    end: str = Field(description="结束日期，YYYY-MM-DD")
+    weekly_hours: str | None = Field(default=None, description="每周投入，如“10-15 小时”")
+    slots: list[ScheduleSlot] = Field(default_factory=list)
+
+
 class Meta(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -110,3 +132,4 @@ class Roadmap(BaseModel):
     prerequisites: list[Prerequisite] = Field(default_factory=list)
     stages: list[Stage] = Field(min_length=1)
     tips: list[str] = Field(default_factory=list)
+    schedule: Schedule | None = Field(default=None, description="时间表；为空表示不排具体日期")

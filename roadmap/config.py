@@ -9,6 +9,7 @@ ENV_FILE = ROOT / ".env"
 
 DEFAULT_BASE_URL = "https://api.deepseek.com/v1"
 DEFAULT_MODEL = "deepseek-chat"
+DEFAULT_MAX_TOKENS = 8192
 
 MISSING_KEY_HINT = """未配置 API Key，任选一种方式：
   1) 在项目根目录创建 .env 文件（可复制 .env.example），写入 LLM_API_KEY=你的密钥
@@ -25,6 +26,7 @@ class Settings:
     api_key: str
     base_url: str
     model: str
+    max_tokens: int = DEFAULT_MAX_TOKENS
 
 
 def parse_env_file(path: Path) -> dict[str, str]:
@@ -61,28 +63,53 @@ def load_settings(
     if not base_url.startswith(("http://", "https://")):
         raise ConfigError(f"接口地址必须以 http:// 或 https:// 开头：{base_url}")
 
+    raw_tokens = pick("LLM_MAX_TOKENS", str(DEFAULT_MAX_TOKENS))
+    try:
+        max_tokens = int(raw_tokens)
+    except ValueError:
+        raise ConfigError(f"LLM_MAX_TOKENS 必须是正整数：{raw_tokens}")
+    if max_tokens <= 0:
+        raise ConfigError(f"LLM_MAX_TOKENS 必须大于 0：{raw_tokens}")
+
     return Settings(
         api_key=api_key,
         base_url=base_url.rstrip("/"),
         model=pick("LLM_MODEL", DEFAULT_MODEL),
+        max_tokens=max_tokens,
     )
+
+
+def _update_env(updates: dict[str, str], env_path: Path | None = None) -> Path:
+    """把若干键写进 .env，保留文件里其他配置与注释。"""
+    path = Path(env_path) if env_path else ENV_FILE
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    for key, value in updates.items():
+        for index, line in enumerate(lines):
+            stripped = line.strip()
+            if stripped.startswith("#") or "=" not in stripped:
+                continue
+            if stripped.split("=", 1)[0].strip() == key:
+                lines[index] = f"{key}={value}"
+                break
+        else:
+            lines.append(f"{key}={value}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines).strip() + "\n", encoding="utf-8")
+    return path
 
 
 def save_api_key(api_key: str, env_path: Path | None = None) -> Path:
     """把 Key 写进 .env 的 LLM_API_KEY，保留文件里其他配置。"""
-    path = Path(env_path) if env_path else ENV_FILE
-    lines: list[str] = []
-    if path.exists():
-        lines = path.read_text(encoding="utf-8").splitlines()
+    return _update_env({"LLM_API_KEY": api_key.strip()}, env_path)
 
-    replaced = False
-    for index, line in enumerate(lines):
-        if line.strip().startswith("LLM_API_KEY"):
-            lines[index] = f"LLM_API_KEY={api_key.strip()}"
-            replaced = True
-    if not replaced:
-        lines.append(f"LLM_API_KEY={api_key.strip()}")
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines).strip() + "\n", encoding="utf-8")
-    return path
+def save_settings(base_url: str, model: str, env_path: Path | None = None) -> Path:
+    """把接口地址与模型名写进 .env；传空字符串的项保持不变。"""
+    updates: dict[str, str] = {}
+    if base_url.strip():
+        updates["LLM_BASE_URL"] = base_url.strip().rstrip("/")
+    if model.strip():
+        updates["LLM_MODEL"] = model.strip()
+    if not updates:
+        return Path(env_path) if env_path else ENV_FILE
+    return _update_env(updates, env_path)

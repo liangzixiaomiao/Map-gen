@@ -6,17 +6,24 @@
 
 ## 功能
 
-- **AI 生成路线**：交互模式会先追问有歧义的地方（比如「编程」想学哪个方向、每周能投入多久），确认后再生成
-- **单文件 HTML**：无 CDN、无构建步骤，双击就能打开；自带深色模式、打印样式、目录导航和「只看必备」筛选
+- **AI 生成路线**：交互模式会先追问有歧义的地方（比如「编程」想学哪个方向、每周能投入多久），确认后再生成；接口 5xx / 429 / 超时会自动退避重试，输出被截断会直接提示怎么处理
+- **我的路线**：图形界面里列出 `output/` 下已生成的路线，可以打开、转成其他格式或删除
+- **计划表 / 时间表**：默认生成「计划表」——只按阶段排顺序、不写日期；选「时间表」后按各阶段建议投入排出具体起止日期（可用开始日期 / `--start` 指定，默认今天）
+- **单文件 HTML**：无 CDN、无构建步骤，双击就能打开；自带深色模式、打印样式、目录导航、「只看必备」「只看未掌握」和全文搜索（可搜知识点、书名、课程）
+- **学习总览**：把所有路线的完成率、本周勾选次数和知识池规模汇总在一页，可导出 CSV
+- **数学公式**：内容里出现 `$...$` / `$$...$$` 时自动内嵌 MathJax（SVG 输出，离线可用）；没有公式的页面不会额外增大
 - **学习进度**：每个知识点一个勾选框，进度存在本地 SQLite（`data/mapgen.db`）
-- **知识池**：勾选即入池，也可以用命令或图形界面增删；生成时会自动避开已掌握的知识
+- **可复用的数据**：生成时除了页面，还会在同目录留一份同名 `.json`，之后可以用 `map-gen render -d` 重新出 HTML / Markdown / PDF
+- **知识池**：勾选即入池，也可以用命令或图形界面增删；名称写法不同（`装饰器` / `Python 装饰器` / `装饰器（Decorator）` / `Decorators`）会认成同一个知识点，不会重复入池；生成时会自动避开已掌握的知识；支持导出为 JSON / Markdown，以及从 JSON 导入
 - **入口聚合页**：`map-gen index` 把多份路线合成一个导航页，支持弹窗勾选要收录的 HTML
 - **一键安装**：installer 自动下载代码、装依赖、配置 PATH
+- **图形界面**：`map-gen gui` 打开桌面窗口，生成路线、我的路线、学习总览、知识池、入口索引、导出/校验都在一个界面里完成；生成前可选「计划表 / 时间表」，生成过程会实时打印进度与等待秒数，也可以随时「取消」，生成完还能「再生成一版」
 
 ## 环境要求
 
-- Windows 10/11（`map-gen.bat` 和图形界面仅限 Windows；Mac/Linux 只能用 `python main.py ...`）
+- Windows 10/11（`map-gen.bat`、图形界面仅限 Windows；Mac/Linux 只能用 `python main.py ...`）
 - Python 3.10 及以上
+- 图形界面依赖 WebView2 运行时（Windows 11 自带；Windows 10 一般随 Edge 已装，缺失时从微软官网装 Evergreen Runtime）
 - 一个 OpenAI 兼容的模型接口与 API Key（默认 `https://api.deepseek.com/v1` + `deepseek-chat`）
 
 ## 快速开始
@@ -25,7 +32,7 @@
 
 1. 从 [Releases](https://github.com/liangzixiaomiao/Map-gen/releases) 下载 `map-gen-installer.exe`
 2. 双击，选安装目录（默认 `%LOCALAPPDATA%\Map-gen`），填 API Key
-3. 安装完打开新终端，输入 `map-gen` 即可
+3. 安装完打开新终端，输入 `map-gen`（或直接双击安装目录里的 `map-gen.bat`）打开图形界面；想用命令行交互就输入 `map-gen cli`
 
 installer 会：检测并（可选）自动安装 Python → 下载仓库代码 → 安装依赖 → 写入 `.env` → 把安装目录加入用户 PATH →（可选）建桌面快捷方式。
 
@@ -44,22 +51,29 @@ map-gen
 
 | 命令 | 说明 |
 | --- | --- |
-| `map-gen` | 交互模式：输入主题 → 回答澄清问题 → 生成路线 |
+| `map-gen` / 双击 `map-gen.bat` | 打开图形界面：生成、知识池、索引、导出/校验、设置 |
+| `map-gen gui` | 同上，显式写法 |
+| `map-gen cli` | 命令行交互模式：输入主题 → 回答澄清问题 → 生成路线 |
 | `map-gen "Python 后端开发"` | 快速模式：带主题直接生成（不追问） |
+| `map-gen "Python 后端开发" --timeline` | 生成含具体日期的时间表（`--start` 指定开始日） |
 | `map-gen generate -t "Rust"` | 与快速模式等价的显式子命令写法 |
+| `map-gen schedule -d x.json --start 2027-01-04` | 给已有 JSON 补时间表，并渲染出页面 |
 | `map-gen pool` | 查看知识池 |
 | `map-gen pool -add "闭包" -rm "旧知识"` | 新增 / 删除知识池条目 |
-| `map-gen pool -gui` | 图形界面管理知识池（搜索、重命名、删除） |
+| `map-gen pool --dedupe` | 合并「其实是一个知识点」的重复条目，学习进度一并迁移 |
+| `map-gen pool -gui` | 图形界面管理知识池（搜索、重命名、删除、去重、导入导出） |
 | `map-gen index a.html b.html` | 用若干路线页生成入口合集 |
 | `map-gen index -gui` | 弹窗勾选要收录的 HTML |
 | `map-gen serve` | 只启动本地服务（进度与知识池需要它写库） |
 | `map-gen render -d x.json` | 把已有 JSON 渲染成 HTML |
+| `map-gen render -d x.json --mk` | 渲染成 Markdown |
+| `map-gen render -d x.json --pdf` | 渲染成 PDF |
 | `map-gen validate -d x.json` | 校验一份路线 JSON 是否合法 |
 | `map-gen prompt -t "Rust"` | 导出给模型的 prompt（调试用） |
 
 子命令也支持单横线写法：`map-gen -pool`、`map-gen -index` 等价于 `map-gen pool`、`map-gen index`。
 
-生成的 HTML 默认落在**当前目录**，`-o` 可指定其他路径。
+命令行生成的 HTML 默认落在**当前目录**，`-o` 可指定其他路径；图形界面默认落在项目的 `output/`。不管哪种方式，同目录都会同时生成一份同名 `.json` 数据文件。
 
 ### 生成相关参数
 
@@ -68,16 +82,27 @@ map-gen
 | `--audience` | 目标人群，如「零基础」「有其他语言基础」 |
 | `--duration` | 可投入时间，如「每周 10 小时」 |
 | `--notes` | 额外要求，如「只想学能落地的部分」 |
-| `-o / --out` | 输出路径，默认当前目录 `<slug>.html` |
+| `--mk` | 渲染为 Markdown，默认输出 `<slug>.md` |
+| `--pdf` | 渲染为 PDF，默认输出 `<slug>.pdf`；调用本机 Edge / Chrome 无头打印，不额外装依赖 |
+| `-o / --out` | 输出路径，默认当前目录 `<slug>.html`（`--mk` 为 `.md`，`--pdf` 为 `.pdf`） |
 | `--api-key` | 本次使用的 Key，优先于 `.env` |
 | `--base` | 本次使用的接口地址，如 `https://api.deepseek.com/v1` |
 | `--no-open` | 生成后不自动打开浏览器 |
 | `--no-serve` | 不启动本地服务，直接以 `file://` 打开 |
+| `--timeline` | 按时间表生成：各阶段排到具体日期（默认只排顺序） |
+| `--start` | 时间表开始日期，`YYYY-MM-DD`，默认今天 |
+| `--weekly-hours` | 时间表里显示的每周投入，如 `"10 小时"`（省略则用路线里的建议周期） |
 
 ```bat
 map-gen "Go 并发" --audience 有其他语言基础 --duration 每周 10 小时 --notes "偏实战" -o D:\notes\go.html
+map-gen "Rust" --mk
+map-gen "Rust" --pdf -o D:\notes\rust.pdf
 map-gen "Rust" --api-key sk-xxx --base https://api.deepseek.com/v1
+map-gen "Rust" --timeline --start 2027-01-04 --weekly-hours "10 小时"
+map-gen schedule -d output\rust.json --start 2027-01-04 --mk
 ```
+
+`--mk` 与 `--pdf` 互斥；Markdown 生成后不会自动打开。
 
 ### index 参数
 
@@ -96,6 +121,18 @@ map-gen "Rust" --api-key sk-xxx --base https://api.deepseek.com/v1
 | `--port` | 指定端口，默认 `8765`；被占用时自动换一个 |
 | 位置参数 | 启动后顺便打开的页面，如 `map-gen serve out\go.html` |
 
+### schedule 参数
+
+| 参数 | 说明 |
+| --- | --- |
+| `-d / --data` | 必填，已有的路线 JSON |
+| `--start` | 开始日期 `YYYY-MM-DD`，默认今天 |
+| `--weekly-hours` | 每周投入，写进时间表的说明里 |
+| `-o / --out` | 排期后的 JSON 路径，默认 `<原名>.timeline.json` |
+| `--no-render` | 只写 JSON，不生成页面 |
+| `--pdf` / `--mk` | 顺手渲染成 PDF / Markdown |
+| `--open` | 生成后用浏览器打开 HTML |
+
 ## 配置
 
 在项目根目录创建 `.env`（可复制 `.env.example`）：
@@ -104,24 +141,33 @@ map-gen "Rust" --api-key sk-xxx --base https://api.deepseek.com/v1
 LLM_API_KEY=
 LLM_BASE_URL=https://api.deepseek.com/v1
 LLM_MODEL=deepseek-chat
+LLM_MAX_TOKENS=8192
 ```
 
 读取优先级：`--api-key/--base` > `.env` > 系统环境变量。`.env` 已被 `.gitignore` 忽略，不会进仓库。
 
+`LLM_MAX_TOKENS` 是单次回复的上限，默认 8192。路线内容特别多时如果提示「输出被截断」，调大它或把主题拆小。
+
+图形界面的「设置」页除了保存 API Key，也能直接改接口地址和模型名（写入同一个 `.env`）。
+
 ## 数据存在哪
 
 - `data/mapgen.db`：SQLite，存知识池和学习进度，已被 `.gitignore` 忽略
-- `output/`、当前目录生成的 `*.html`：产物，同样不入库
+- `output/`：图形界面的默认输出目录，同样不入库；命令行默认写在当前目录
+- `<slug>.json`：与页面同名的数据文件，改完 JSON 可以用 `map-gen render` 重新出页面
 
-页面通过本地服务（`http://127.0.0.1:8765`，端口被占用会自动换）读写进度。单独双击 HTML 时无法写磁盘，会退化成浏览器本地存储，页面上会有提示。
+页面通过本地服务（`http://127.0.0.1:8765`，端口被占用会自动换）读写进度。单独双击 HTML 时无法写磁盘，会退化成浏览器本地存储，页面上会有提示。本地服务只托管页面本身：`.env`、`.git`、`data`、`__pycache__`、`build`、`dist` 以及所有点开头的路径一律返回 403。
 
 ## 生成的页面怎么用
 
 - **勾选「已掌握」**：卡片变绿，顶部完成进度和阶段计数同步更新；通过本地服务打开时会写入 `data/mapgen.db`，并自动加入知识池
 - **左侧目录**：滚动时自动高亮当前阶段；窄屏下变成顶部标签
-- **只看必备**：一键隐藏所有选修知识点
+- **计划表 / 时间表**：生成页的「计划形式」默认是计划表（只有阶段顺序）；切到时间表后填开始日期，页面会多出「时间表」章节和每个阶段的起止日期
+- **只看必备 / 只看未掌握**：分别隐藏选修知识点和已勾选的知识点，两者可以叠加
+- **搜索**：左侧搜索框按知识点名称、描述、练习、书名、课程名过滤，并显示「显示 x / y 个知识点」
 - **深色模式**：跟随系统自动切换，无需设置
-- **打印 / 存 PDF**：自动隐藏侧边栏、勾选框和提示条
+- **打印 / 存 PDF**：自动隐藏侧边栏、勾选框和提示条，且打印时不受当前筛选影响（始终输出完整内容）
+- **数学公式**：内容里的 LaTeX（`$...$`、`$$...$$`）由内嵌 MathJax 排版，打印成 PDF 时同样生效
 - 顶部出现黄色提示条，说明当前是 `file://` 打开，勾选只存在浏览器里，不会入池
 
 ## 目录结构
@@ -133,12 +179,16 @@ roadmap/
   agent.py              澄清 + 生成 + 校验失败自动修正
   llm.py                OpenAI 兼容客户端
   config.py             配置读取与 .env 写入
-  render.py             JSON → 单文件 HTML
+  render.py             JSON → 单文件 HTML / Markdown / PDF
+  schedule.py           计划表 → 时间表（按阶段建议投入排具体日期）
   store.py              SQLite：知识池与进度
   pool.py               知识池匹配与归类
   server.py             本地同步服务
   gui.py                tkinter 界面（知识池、HTML 选择）
-  templates/            HTML 模板
+  gui_app.py            pywebview 桌面界面：前端调用与本地能力
+  webui/                桌面界面的 HTML / CSS / JS
+  templates/            页面模板（HTML / Markdown / 入口页）
+  vendor/               MathJax，仅在页面含公式时内嵌
 prompts/                给模型的 system / user prompt
 examples/               示例路线 JSON
 installer/              installer 源码与打包脚本
@@ -151,9 +201,18 @@ map-gen.bat             唯一命令入口（内部按子命令分发）
 - **找不到 python**：装 Python 3.10+ 并勾选「Add to PATH」
 - **生成失败（401 / 403 / 余额不足）**：终端会打印接口返回的原始错误，先核对 `LLM_API_KEY`、`LLM_BASE_URL` 和账户余额
 - **模型输出格式不对**：程序会自动带着错误信息让模型重试，最多 2 轮，仍然失败才报错退出
+- **提示「模型输出被截断」**：说明这次内容超过了 `LLM_MAX_TOKENS`，把主题拆小、在「额外要求」里限制阶段数，或调大 `.env` 里的 `LLM_MAX_TOKENS`
+- **接口偶发 5xx / 429 / 连接失败**：会自动退避重试 2 次（间隔 1 秒、2 秒），终端或运行日志里会提示；仍失败才中止，401 / 403 这类配置错误不会重试
 - **端口被占用**：会自动换端口，终端里会打印实际地址
+- **PDF 生成失败**：`--pdf` 依赖本机 Edge 或 Chrome 做无头打印，两个都没装时会报错；可改用 `--mk`，或先在浏览器里打开 HTML 再打印为 PDF
+- **公式没排版**：只识别 `$...$`、`$$...$$`、`\(...\)`、`\[...\]` 四种写法；用 Unicode 拼出来的公式本来就是普通文字，重新生成时会按 system prompt 要求改用 LaTeX
+- **图形界面打不开 / 白屏**：先确认装了 WebView2 运行时；Windows 10 可从微软官网下载 Evergreen Runtime，Windows 11 自带。仍失败时用 `python main.py gui` 看终端里的具体报错
+- **图形界面控制台刷 COM 报错**：较新的 Python 上 pywebview 会打印一批 `window.native` 相关提示，不影响窗口使用；介意的话用 Python 3.12 运行即可
 - **installer 下载 404**：仓库必须是 public，且默认分支是 `main`
-- **知识池没生效**：匹配按名称去空格、忽略大小写，名称差异过大会被当成新知识
+- **知识池没生效 / 重复入池**：判定同一个知识点时会归一化大小写、空白、标点，去掉「（Decorator）」这类英文补充，容忍英文复数，并把「Python 装饰器」「Go 并发」这类「限定语 + 术语」写法算作同一项；但「函数」不会并进「函数式编程」，「Python 与 Go」也不会并进「Python」。历史上已经重复的条目，用界面上的「去重」按钮或 `map-gen pool --dedupe` 合并
+- **取消勾选后知识池里还有**：取消只会移除由这条路线自己带进池的记录，手动添加或在别的路线里勾选的会保留
+- **点了取消还要等一下**：取消会在当前这次模型请求返回后生效，日志里会显示「已取消本次生成」
+- **时间表日期不合适**：日期是按各阶段「建议投入」累加算的（区间取上限），换开始日用 `--start` 或界面上重新选日期；只是想回到不排日期的计划表，直接用原 JSON 渲染即可
 - **换电脑 / 备份进度**：复制 `data/mapgen.db` 即可
 - **想清空进度**：删除 `data/mapgen.db`（会连带清空知识池）
 - **查全部参数**：`map-gen -h`，子命令用 `map-gen pool -h`、`map-gen index -h` 等

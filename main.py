@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""学习路线生成器 CLI。
+"""学习路线生成器。
 
-    map-gen                            交互模式
+    map-gen                            打开图形界面（双击 map-gen.bat 同效）
+    map-gen cli                        命令行交互模式
     map-gen "Python 后端开发"           快速生成一条路线
+    map-gen "Rust" --timeline           生成含具体日期的时间表
+    map-gen schedule -d x.json          给已有 JSON 补时间表
     map-gen pool [-add/-rm/-gui]        查看 / 编辑知识池
     map-gen index a.html b.html         生成入口合集页
 """
 
 import argparse
-import html
 import json
-import os
-import re
 import sys
 import threading
 import webbrowser
@@ -26,14 +26,27 @@ from roadmap.gui import launch_pool_gui, pick_html_files
 from roadmap.llm import ChatClient, LLMError
 from roadmap.pool import apply_pool
 from roadmap.prompts import build_prompts
-from roadmap.render import collect_stats, render_index, render_roadmap
+from roadmap.render import (
+    PdfError,
+    collect_stats,
+    index_entries,
+    render_index,
+    render_markdown_file,
+    render_pdf,
+    render_roadmap,
+    save_roadmap_json,
+)
 from roadmap.schema import Roadmap
+from roadmap.schedule import build_schedule, parse_start
 from roadmap.server import DEFAULT_PORT, start_server
 
 ROOT = Path(__file__).resolve().parent
-SUBCOMMANDS = {"validate", "render", "prompt", "generate", "pool", "index", "serve"}
+SUBCOMMANDS = {"validate", "render", "prompt", "generate", "pool", "index", "serve", "gui", "cli", "schedule"}
 # 允许 map-gen -pool 这种写法，等价于 map-gen pool
 ALIASES = {f"-{name}": name for name in SUBCOMMANDS}
+
+# 输出格式 → 默认文件后缀
+FORMATS = {"html": ".html", "markdown": ".md", "pdf": ".pdf"}
 
 _SERVERS: dict[Path, tuple] = {}
 
@@ -121,14 +134,42 @@ def open_page(path: Path, use_server: bool = True) -> bool:
     return False
 
 
-def save_roadmap(roadmap: Roadmap, out: str | None, open_after: bool, serve: bool = True) -> Path:
-    out_path = Path(out) if out else Path.cwd() / f"{roadmap.meta.slug or 'roadmap'}.html"
-    render_roadmap(roadmap, out_path)
+def picked_format(args: argparse.Namespace) -> str:
+    """--pdf / --mk 优先，都没有时输出 HTML。"""
+    if getattr(args, "pdf", False):
+        return "pdf"
+    if getattr(args, "mk", False):
+        return "markdown"
+    return "html"
+
+
+def write_roadmap(roadmap: Roadmap, out_path: Path, fmt: str = "html") -> Path:
+    if fmt == "pdf":
+        return render_pdf(roadmap, out_path)
+    if fmt == "markdown":
+        return render_markdown_file(roadmap, out_path)
+    return render_roadmap(roadmap, out_path)
+
+
+def save_roadmap(
+    roadmap: Roadmap,
+    out: str | None,
+    open_after: bool,
+    serve: bool = True,
+    fmt: str = "html",
+) -> Path:
+    out_path = Path(out) if out else Path.cwd() / f"{roadmap.meta.slug or 'roadmap'}{FORMATS[fmt]}"
+    write_roadmap(roadmap, out_path, fmt)
+    data_path = save_roadmap_json(roadmap, out_path)
     print(f"\n已生成：{out_path.resolve()}")
+    print(f"  数据文件：{data_path.resolve()}")
     print(f"  {describe(roadmap)}")
     if open_after:
-        if open_page(out_path, use_server=serve):
-            print("  勾选进度会写入 data/mapgen.db")
+        if fmt == "html":
+            if open_page(out_path, use_server=serve):
+                print("  勾选进度会写入 data/mapgen.db")
+        elif fmt == "pdf":
+            webbrowser.open(out_path.resolve().as_uri())
     return out_path
 
 
@@ -167,6 +208,10 @@ def generate_once(
     out: str | None = None,
     open_after: bool = True,
     serve: bool = True,
+    fmt: str = "html",
+    timeline: bool = False,
+    start: str | None = None,
+    weekly_hours: str | None = None,
 ) -> Roadmap:
     pooled = load_pooled()
     if pooled:
@@ -175,7 +220,14 @@ def generate_once(
     agent = RoadmapAgent(ChatClient(settings))
     roadmap = agent.generate(topic, audience=audience, duration=duration, notes=notes, pooled=pooled)
     roadmap = apply_pool(roadmap, pooled)
-    save_roadmap(roadmap, out, open_after=open_after, serve=serve)
+    if timeline:
+        try:
+            begin = parse_start(start)
+        except ValueError as exc:
+            raise SystemExit(str(exc))
+        roadmap = build_schedule(roadmap, begin, weekly_hours=weekly_hours)
+        print(f"时间表：{roadmap.schedule.start} → {roadmap.schedule.end}")
+    save_roadmap(roadmap, out, open_after=open_after, serve=serve, fmt=fmt)
     return roadmap
 
 
@@ -190,6 +242,10 @@ def run_quick(args: argparse.Namespace) -> None:
         out=args.out,
         open_after=not args.no_open,
         serve=not args.no_serve,
+        fmt=picked_format(args),
+        timeline=args.timeline,
+        start=args.start,
+        weekly_hours=args.weekly_hours,
     )
     if _SERVERS:
         print("\n本地服务运行中（进度与知识池会写入 data/mapgen.db）；按 Ctrl+C 结束。")
@@ -227,8 +283,12 @@ def run_interactive(args: argparse.Namespace) -> None:
                 out=args.out,
                 open_after=not args.no_open,
                 serve=not args.no_serve,
+                fmt=picked_format(args),
+                timeline=args.timeline,
+                start=args.start,
+                weekly_hours=args.weekly_hours,
             )
-        except (LLMError, AgentError, ConfigError) as exc:
+        except (LLMError, AgentError, ConfigError, PdfError) as exc:
             print(f"生成失败：{exc}")
         except (EOFError, KeyboardInterrupt):
             print("\n已取消本次生成。")
@@ -256,12 +316,47 @@ def cmd_render(args: argparse.Namespace) -> None:
     pooled = load_pooled()
     if pooled:
         roadmap = apply_pool(roadmap, pooled)
-    default_name = f"{roadmap.meta.slug or 'roadmap'}.html"
+    fmt = picked_format(args)
+    default_name = f"{roadmap.meta.slug or 'roadmap'}{FORMATS[fmt]}"
     out_path = Path(args.out) if args.out else Path.cwd() / default_name
-    render_roadmap(roadmap, out_path)
+    write_roadmap(roadmap, out_path, fmt)
     print(f"已生成：{out_path.resolve()}")
     if args.open:
-        open_page(out_path, use_server=True)
+        if fmt == "html":
+            open_page(out_path, use_server=True)
+        elif fmt == "pdf":
+            webbrowser.open(out_path.resolve().as_uri())
+
+
+def cmd_schedule(args: argparse.Namespace) -> None:
+    """给已有路线 JSON 补上时间表，默认顺手渲染一份页面。"""
+    roadmap = load_roadmap(Path(args.data))
+    try:
+        begin = parse_start(args.start)
+    except ValueError as exc:
+        raise SystemExit(str(exc))
+    build_schedule(roadmap, begin, weekly_hours=args.weekly_hours)
+
+    out = Path(args.out) if args.out else Path(args.data).with_suffix(".timeline.json")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(
+        json.dumps(roadmap.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    print(f"已排期：{roadmap.schedule.start} → {roadmap.schedule.end}")
+    print(f"  数据文件：{out.resolve()}")
+    if args.no_render:
+        return
+
+    fmt = picked_format(args)
+    target = out.with_suffix(FORMATS[fmt])
+    write_roadmap(roadmap, target, fmt)
+    print(f"已生成：{target.resolve()}")
+    if args.open:
+        if fmt == "html":
+            open_page(target, use_server=True)
+        elif fmt == "pdf":
+            webbrowser.open(target.resolve().as_uri())
 
 
 def cmd_prompt(args: argparse.Namespace) -> None:
@@ -286,6 +381,16 @@ def cmd_prompt(args: argparse.Namespace) -> None:
 def cmd_pool(args: argparse.Namespace) -> None:
     conn = store.connect()
     try:
+        if args.dedupe:
+            merged = store.dedupe_pool(conn)
+            if merged:
+                for item in merged:
+                    print(f"已合并：{item['name']} → {item['merged_into']}")
+            else:
+                print("知识池没有可合并的重复项。")
+            if not args.gui:
+                return
+
         if args.add or args.rm:
             for name in args.add or []:
                 if store.add_to_pool(conn, name, source="CLI"):
@@ -318,11 +423,6 @@ def cmd_pool(args: argparse.Namespace) -> None:
 # ---------- 入口页 ----------
 
 
-def _pick(html_text: str, pattern: str) -> str:
-    match = re.search(pattern, html_text, re.S)
-    return html.unescape(match.group(1)).strip() if match else ""
-
-
 def cmd_index(args: argparse.Namespace) -> None:
     paths = [Path(raw) for raw in args.paths]
     if args.gui:
@@ -335,24 +435,13 @@ def cmd_index(args: argparse.Namespace) -> None:
         raise SystemExit("请至少给一个 HTML 路径，或用 -gui 选择文件")
 
     out_path = Path(args.out) if args.out else Path.cwd() / "index.html"
-    entries = []
-    seen: set[Path] = set()
+    existing = []
     for path in paths:
-        resolved = path.resolve()
-        if resolved in seen:
-            continue
-        seen.add(resolved)
-        if not path.exists():
+        if path.exists():
+            existing.append(path)
+        else:
             print(f"  ! 跳过不存在的文件：{path}")
-            continue
-        text = path.read_text(encoding="utf-8", errors="replace")
-        title = _pick(text, r"<title>(.*?)</title>").replace(" · 学习路线", "") or path.stem
-        summary = _pick(text, r'<p class="summary">(.*?)</p>')
-        try:
-            href = Path(os.path.relpath(resolved, out_path.resolve().parent)).as_posix()
-        except ValueError:
-            href = resolved.as_uri()
-        entries.append({"title": title, "summary": summary, "href": href})
+    entries = index_entries(existing, out_path)
 
     if not entries:
         raise SystemExit("没有可用的 HTML 文件")
@@ -382,29 +471,52 @@ def cmd_serve(args: argparse.Namespace) -> None:
         print("\n已退出。")
 
 
+# ---------- 图形界面 ----------
+
+
+def cmd_gui(args: argparse.Namespace) -> None:
+    try:
+        from roadmap.gui_app import launch_gui
+    except ImportError as exc:
+        raise SystemExit(
+            "图形界面依赖 pywebview，先执行：python -m pip install -r requirements.txt\n"
+            f"（原始错误：{exc}）"
+        )
+    try:
+        launch_gui()
+    except Exception as exc:  # WebView2 未安装等情况由 pywebview 直接抛出
+        raise SystemExit(f"图形界面启动失败：{exc}")
+
+
 # ---------- 参数 ----------
 
 
-def add_generate_options(parser: argparse.ArgumentParser, positional: bool) -> None:
+def add_generate_options(parser: argparse.ArgumentParser, positional: bool, with_topic: bool = True) -> None:
     if positional:
         parser.add_argument("topic", nargs="?", help="想学习的主题，例如“Python 后端开发”；留空进入交互模式")
-    else:
+    elif with_topic:
         parser.add_argument("-t", "--topic", required=True, help="想学习的主题")
     parser.add_argument("--audience", help="目标人群，例如“零基础”")
     parser.add_argument("--duration", help="可投入时间，例如“每周 10 小时”")
     parser.add_argument("--notes", help="额外要求")
     parser.add_argument("--api-key", help="本次使用的 API Key，缺省读取 .env 或环境变量")
     parser.add_argument("--base", "-base", dest="base", help="本次使用的模型接口地址，如 https://api.deepseek.com/v1")
-    parser.add_argument("-o", "--out", help="输出路径，默认当前目录 <slug>.html")
+    parser.add_argument("-o", "--out", help="输出路径，默认当前目录 <slug>.html（--mk 为 .md，--pdf 为 .pdf）")
     parser.add_argument("--no-open", action="store_true", help="生成后不自动打开浏览器")
     parser.add_argument("--no-serve", action="store_true", help="不启动本地服务，直接以文件方式打开")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--pdf", action="store_true", help="渲染为 PDF（调用本机 Edge / Chrome 打印）")
+    output.add_argument("--mk", action="store_true", help="渲染为 Markdown")
+    parser.add_argument("--timeline", action="store_true", help="按时间表生成：各阶段排到具体日期（默认只排顺序）")
+    parser.add_argument("--start", help="时间表开始日期 YYYY-MM-DD，默认今天（配合 --timeline）")
+    parser.add_argument("--weekly-hours", dest="weekly_hours", help="时间表里显示的每周投入，如“10 小时”")
 
 
 def build_quick_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="map-gen",
         description="学习路线生成器：不带参数进入交互模式，带主题参数直接生成。",
-        epilog="子命令：pool / index / serve / render / prompt / validate / generate，例如 map-gen pool -gui、map-gen index -gui",
+        epilog="子命令：gui / cli / pool / index / serve / render / schedule / prompt / validate / generate，例如 map-gen gui、map-gen pool -gui",
     )
     add_generate_options(parser, positional=True)
     return parser
@@ -422,11 +534,26 @@ def build_cli() -> argparse.ArgumentParser:
     p_validate.add_argument("-d", "--data", required=True, help="JSON 数据文件路径")
     p_validate.set_defaults(func=cmd_validate)
 
-    p_render = sub.add_parser("render", help="渲染成单文件 HTML")
+    p_render = sub.add_parser("render", help="渲染成单文件 HTML / Markdown / PDF")
     p_render.add_argument("-d", "--data", required=True, help="JSON 数据文件路径")
-    p_render.add_argument("-o", "--out", help="输出路径，默认当前目录 <slug>.html")
-    p_render.add_argument("--open", action="store_true", help="生成后用浏览器打开")
+    p_render.add_argument("-o", "--out", help="输出路径，默认当前目录 <slug>.html（--mk 为 .md，--pdf 为 .pdf）")
+    p_render.add_argument("--open", action="store_true", help="生成后用浏览器打开（Markdown 不打开）")
+    p_render_output = p_render.add_mutually_exclusive_group()
+    p_render_output.add_argument("--pdf", action="store_true", help="渲染为 PDF（调用本机 Edge / Chrome 打印）")
+    p_render_output.add_argument("--mk", action="store_true", help="渲染为 Markdown")
     p_render.set_defaults(func=cmd_render)
+
+    p_schedule = sub.add_parser("schedule", help="给已有 JSON 补上时间表（具体日期）")
+    p_schedule.add_argument("-d", "--data", required=True, help="JSON 数据文件路径")
+    p_schedule.add_argument("-o", "--out", help="排期后的 JSON 路径，默认 <原名>.timeline.json")
+    p_schedule.add_argument("--start", help="开始日期 YYYY-MM-DD，默认今天")
+    p_schedule.add_argument("--weekly-hours", dest="weekly_hours", help="每周投入，如“10 小时”")
+    p_schedule.add_argument("--open", action="store_true", help="生成后用浏览器打开")
+    p_schedule.add_argument("--no-render", action="store_true", help="只写 JSON，不渲染页面")
+    p_schedule_output = p_schedule.add_mutually_exclusive_group()
+    p_schedule_output.add_argument("--pdf", action="store_true", help="渲染为 PDF")
+    p_schedule_output.add_argument("--mk", action="store_true", help="渲染为 Markdown")
+    p_schedule.set_defaults(func=cmd_schedule)
 
     p_prompt = sub.add_parser("prompt", help="生成交给 AI 的 system/user prompt")
     p_prompt.add_argument("-t", "--topic", required=True, help="学习主题")
@@ -441,6 +568,7 @@ def build_cli() -> argparse.ArgumentParser:
     p_pool.add_argument("-add", "--add", action="append", metavar="知识点", help="加入知识池，可重复")
     p_pool.add_argument("-rm", "--rm", action="append", metavar="知识点", help="从知识池删除，可重复")
     p_pool.add_argument("-gui", "--gui", action="store_true", help="打开可视化编辑窗口")
+    p_pool.add_argument("--dedupe", action="store_true", help="合并算同一个知识点的重复条目")
     p_pool.set_defaults(func=cmd_pool)
 
     p_index = sub.add_parser("index", help="根据若干 HTML 生成入口合集页")
@@ -456,6 +584,13 @@ def build_cli() -> argparse.ArgumentParser:
     p_serve.add_argument("path", nargs="?", help="启动后顺便打开的页面，例如 output/python-backend.html")
     p_serve.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"端口，默认 {DEFAULT_PORT}")
     p_serve.set_defaults(func=cmd_serve)
+
+    p_gui = sub.add_parser("gui", help="打开图形界面（生成 / 知识池 / 索引 / 导出）")
+    p_gui.set_defaults(func=cmd_gui)
+
+    p_cli = sub.add_parser("cli", help="命令行交互模式（不带参数运行 map-gen 时默认开图形界面）")
+    add_generate_options(p_cli, positional=False, with_topic=False)
+    p_cli.set_defaults(func=run_interactive)
 
     return parser
 
@@ -487,7 +622,7 @@ def main() -> None:
             run_quick(args)
         else:
             run_interactive(args)
-    except (ConfigError, LLMError, AgentError) as exc:
+    except (ConfigError, LLMError, AgentError, PdfError) as exc:
         raise SystemExit(f"出错了：{exc}")
     except KeyboardInterrupt:
         raise SystemExit("\n已取消。")

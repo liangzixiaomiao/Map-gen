@@ -30,9 +30,24 @@ def format_validation_errors(exc: ValidationError) -> str:
 
 
 class RoadmapAgent:
-    def __init__(self, client: ChatClient, max_repair: int = 2):
+    def __init__(self, client: ChatClient, max_repair: int = 2, on_progress=None, cancelled=None):
         self.client = client
         self.max_repair = max_repair
+        self.on_progress = on_progress
+        self.cancelled = cancelled
+
+    def report(self, text: str) -> None:
+        """把进度交给界面；命令行没有回调时只打印。"""
+        if self.on_progress is None:
+            return
+        try:
+            self.on_progress(text)
+        except Exception:
+            pass
+
+    def check_cancel(self) -> None:
+        if self.cancelled is not None and self.cancelled():
+            raise AgentError("已取消")
 
     def clarify(self, topic: str, max_questions: int = 3) -> list[dict]:
         """返回澄清问题列表，每个元素形如 {"question": ..., "options": [...]}。"""
@@ -84,6 +99,7 @@ class RoadmapAgent:
         last_problem = "未知错误"
 
         for attempt in range(self.max_repair + 1):
+            self.check_cancel()
             content = self.client.chat(messages, temperature=0.5)
             try:
                 return Roadmap.model_validate(extract_json(content))
@@ -93,7 +109,9 @@ class RoadmapAgent:
                 last_problem = format_validation_errors(exc)
 
             if attempt < self.max_repair:
-                print(f"  ! 第 {attempt + 1} 次输出未通过校验，正在让模型修正…")
+                message = f"第 {attempt + 1} 次输出未通过校验，正在让模型修正…"
+                print(f"  ! {message}")
+                self.report(f"第 {attempt + 1} 次输出未通过校验，正在让模型修正…")
                 messages = base_messages + [
                     {"role": "assistant", "content": content},
                     {"role": "user", "content": REPAIR_HINT.format(errors=last_problem)},

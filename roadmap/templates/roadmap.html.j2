@@ -115,6 +115,21 @@ a:hover { text-decoration: underline; }
 .toc a.is-active { color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
 .toc-sub { font-size: 12.5px; padding-left: 22px !important; }
 
+.search {
+  width: 100%;
+  margin-top: 22px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  font-family: inherit;
+}
+.search::placeholder { color: var(--muted); }
+.search:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.filter-hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+
 .switch {
   display: flex;
   align-items: center;
@@ -129,6 +144,7 @@ a:hover { text-decoration: underline; }
   user-select: none;
 }
 .switch input { accent-color: var(--accent); margin: 0; }
+.switch + .switch { margin-top: 8px; }
 
 /* ---------- 内容 ---------- */
 .hero { padding: 56px 0 30px; border-bottom: 1px solid var(--line); }
@@ -238,6 +254,22 @@ a:hover { text-decoration: underline; }
 .badge--must { background: var(--must-soft); color: var(--must); }
 .badge--opt { background: var(--opt-soft); color: var(--opt); }
 .badge--done { background: var(--done-soft); color: var(--done); }
+
+/* 时间表 */
+.timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.timeline-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 14px;
+}
+.timeline-date { font-variant-numeric: tabular-nums; font-weight: 600; }
+.timeline-stage { color: var(--muted); font-size: 13px; }
 
 /* 学习路径 */
 .stage { position: relative; padding: 0 0 8px 46px; margin-bottom: 34px; }
@@ -377,6 +409,7 @@ a.res-name { color: var(--accent); }
 .footer p { margin: 4px 0; }
 
 body.only-must .kp--optional { display: none; }
+.kp.is-filtered, .stage.is-filtered { display: none; }
 
 #toast {
   position: fixed;
@@ -407,6 +440,7 @@ body.only-must .kp--optional { display: none; }
   }
   .toc a.is-active { border-color: var(--accent); }
   .toc-sub { padding-left: 10px !important; }
+  .search { margin-top: 14px; max-width: 360px; }
   .switch { margin: 14px 0 0; width: fit-content; }
   .hero { padding-top: 28px; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -417,7 +451,8 @@ body.only-must .kp--optional { display: none; }
 
 @media print {
   body { background: #fff; color: #000; font-size: 12px; }
-  .progress, .sidebar, .switch, #toast, .offline-note { display: none !important; }
+  .progress, .sidebar, .switch, #toast, .offline-note, .search, .filter-hint { display: none !important; }
+  .kp.is-filtered, .stage.is-filtered { display: block !important; }
   .layout { display: block; max-width: none; padding: 0; }
   .kp, .prereq-row, .res-item { box-shadow: none; break-inside: avoid; }
   .kp-check { display: none; }
@@ -433,6 +468,9 @@ body.only-must .kp--optional { display: none; }
     <nav class="toc">
       <a href="#overview">路线说明</a>
       <a href="#prereq">前置知识</a>
+      {% if rm.schedule %}
+      <a href="#timeline">时间表</a>
+      {% endif %}
       <a href="#path">学习路径</a>
       {% for s in rm.stages %}
       <a class="toc-sub" href="#stage-{{ loop.index }}">{{ loop.index }}. {{ s.title }}</a>
@@ -441,10 +479,16 @@ body.only-must .kp--optional { display: none; }
       <a href="#tips">学习建议</a>
       {% endif %}
     </nav>
+    <input class="search" type="search" id="kp-search" placeholder="搜索知识点 / 书 / 课" autocomplete="off" />
     <label class="switch">
       <input type="checkbox" id="only-must" />
       <span>只看必备（{{ stats.kp_must }} / {{ stats.kp_total }}）</span>
     </label>
+    <label class="switch">
+      <input type="checkbox" id="only-todo" />
+      <span>只看未掌握（<b id="todo-count">{{ stats.kp_total }}</b>）</span>
+    </label>
+    <p class="filter-hint" id="filter-hint"></p>
   </aside>
 
   <main>
@@ -456,6 +500,13 @@ body.only-must .kp--optional { display: none; }
         <span class="chip">适合人群<b>{{ rm.meta.audience }}</b></span>
         <span class="chip">建议周期<b>{{ rm.meta.duration }}</b></span>
         <span class="chip">难度<b>{{ rm.meta.difficulty }}</b></span>
+        {% if rm.schedule %}
+        <span class="chip">开始<b>{{ rm.schedule.start }}</b></span>
+        <span class="chip">完成<b>{{ rm.schedule.end }}</b></span>
+        {% if rm.schedule.weekly_hours %}
+        <span class="chip">每周投入<b>{{ rm.schedule.weekly_hours }}</b></span>
+        {% endif %}
+        {% endif %}
         <span class="chip">完成进度<b id="done-count">0 / {{ stats.kp_total }}</b></span>
       </div>
       <div class="stats">
@@ -491,6 +542,22 @@ body.only-must .kp--optional { display: none; }
       {% endif %}
     </section>
 
+    {% if rm.schedule %}
+    <section class="section" id="timeline">
+      <h2>时间表</h2>
+      <ul class="timeline">
+        {% for slot in rm.schedule.slots %}
+        <li class="timeline-row">
+          <span class="timeline-date">{{ slot.start }} → {{ slot.end }}</span>
+          <span class="timeline-stage">{{ loop.index }}. {{ slot.stage }}</span>
+          <span class="badge badge--opt">{{ '%g' | format(slot.weeks) }} 周</span>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="muted">按阶段建议投入排出的日期，每周约 {{ rm.schedule.weekly_hours or '按个人时间' }}；进度落后时按比例顺延即可。</p>
+    </section>
+    {% endif %}
+
     <section class="section" id="path">
       <h2>学习路径</h2>
       {% for s in rm.stages %}
@@ -500,6 +567,7 @@ body.only-must .kp--optional { display: none; }
           <header class="stage-head">
             <h3>{{ s.title }}</h3>
             {% if s.duration %}<span class="chip chip--sm">{{ s.duration }}</span>{% endif %}
+            {% if timeline.get(s.title) %}<span class="chip chip--sm">{{ timeline[s.title].start }} → {{ timeline[s.title].end }}</span>{% endif %}
             <span class="stage-progress">0/{{ s.knowledge_points | length }}</span>
           </header>
           <p class="stage-goal">{{ s.goal }}</p>
@@ -596,10 +664,49 @@ body.only-must .kp--optional { display: none; }
   var slug = document.body.dataset.slug || 'roadmap';
   var storageKey = 'mapgen:progress:' + slug;
   var boxes = Array.prototype.slice.call(document.querySelectorAll('.kp-check input'));
+  var cards = Array.prototype.slice.call(document.querySelectorAll('.kp'));
+  var stageBlocks = Array.prototype.slice.call(document.querySelectorAll('.stage'));
+  var searchBox = document.getElementById('kp-search');
+  var onlyTodo = document.getElementById('only-todo');
+  var filterHint = document.getElementById('filter-hint');
   var banner = document.getElementById('offline-note');
   var toastBox = document.getElementById('toast');
   var remote = false;
   var toastTimer = null;
+
+  // 搜索索引：只取会展示的内容，避开「已掌握」这类固定文案
+  cards.forEach(function (card) {
+    var parts = [];
+    var title = card.querySelector('.kp-head h4');
+    if (title) parts.push(title.textContent);
+    Array.prototype.forEach.call(card.querySelectorAll('.kp-desc, .practice, .res-item, .checkpoint'), function (el) {
+      parts.push(el.textContent);
+    });
+    card.dataset.search = parts.join(' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  });
+
+  function applyFilter() {
+    var query = searchBox ? searchBox.value.trim().toLowerCase() : '';
+    var todoOnly = !!(onlyTodo && onlyTodo.checked);
+    var visible = 0;
+    cards.forEach(function (card) {
+      var done = card.classList.contains('is-done');
+      var hit = !query || (card.dataset.search || '').indexOf(query) !== -1;
+      var show = hit && (!todoOnly || !done);
+      card.classList.toggle('is-filtered', !show);
+      if (show) visible += 1;
+    });
+    stageBlocks.forEach(function (stage) {
+      var hasVisible = Array.prototype.slice.call(stage.querySelectorAll('.kp')).some(function (card) {
+        return !card.classList.contains('is-filtered');
+      });
+      stage.classList.toggle('is-filtered', !hasVisible);
+    });
+    if (!filterHint) return;
+    filterHint.textContent = !query && !todoOnly
+      ? ''
+      : (visible ? '显示 ' + visible + ' / ' + cards.length + ' 个知识点' : '没有匹配的知识点');
+  }
 
   function readLocal() {
     try { return JSON.parse(localStorage.getItem(storageKey) || '{}'); } catch (err) { return {}; }
@@ -621,6 +728,8 @@ body.only-must .kp--optional { display: none; }
     var done = boxes.filter(function (box) { return box.checked; }).length;
     var chip = document.getElementById('done-count');
     if (chip) chip.textContent = done + ' / ' + boxes.length;
+    var todoCount = document.getElementById('todo-count');
+    if (todoCount) todoCount.textContent = boxes.length - done;
     document.querySelectorAll('.stage').forEach(function (stage) {
       var stageBoxes = Array.prototype.slice.call(stage.querySelectorAll('.kp-check input'));
       var label = stage.querySelector('.stage-progress');
@@ -628,6 +737,7 @@ body.only-must .kp--optional { display: none; }
       var stageDone = stageBoxes.filter(function (box) { return box.checked; }).length;
       label.textContent = stageDone + '/' + stageBoxes.length;
     });
+    applyFilter();
   }
 
   function applyBox(box, done) {
@@ -736,6 +846,10 @@ body.only-must .kp--optional { display: none; }
       document.body.classList.toggle('only-must', onlyMust.checked);
     });
   }
+
+  // 搜索 / 只看未掌握
+  if (searchBox) searchBox.addEventListener('input', applyFilter);
+  if (onlyTodo) onlyTodo.addEventListener('change', applyFilter);
 })();
 </script>
 </body>
