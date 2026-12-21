@@ -127,8 +127,10 @@ def safe_slug(slug: str) -> str:
 
 class Api:
     def __init__(self) -> None:
-        self.window: webview.Window | None = None
-        self.cancel_event = threading.Event()
+        # 下划线开头：pywebview 会把公开的非可调用属性当对象递归导出，
+        # 若暴露 window / Event，会去遍历 WebView2 的 COM 对象，导致启动卡死。
+        self._window: webview.Window | None = None
+        self._cancel_event = threading.Event()
 
     # ---------- 内部工具 ----------
 
@@ -136,7 +138,7 @@ class Api:
         """把进度写进前端的运行日志。"""
         payload = json.dumps({"text": text}, ensure_ascii=False)
         try:
-            self.window.evaluate_js(f"window.mapgenEvent && window.mapgenEvent({payload})")
+            self._window.evaluate_js(f"window.mapgenEvent && window.mapgenEvent({payload})")
         except Exception:
             pass
 
@@ -153,10 +155,10 @@ class Api:
             conn.close()
 
     def dialog(self, kind: int, **kwargs) -> str:
-        if self.window is None:
+        if self._window is None:
             return ""
         try:
-            picked = self.window.create_file_dialog(kind, **kwargs)
+            picked = self._window.create_file_dialog(kind, **kwargs)
         except Exception:
             return ""
         if not picked:
@@ -394,11 +396,11 @@ class Api:
             if pooled:
                 self.emit(f"知识池：{len(pooled)} 条已掌握知识，本次会跳过并归入前置知识")
             self.emit("正在请求模型生成路线，内容较多请稍等…")
-            self.cancel_event.clear()
+            self._cancel_event.clear()
             roadmap = RoadmapAgent(
                 ChatClient(settings, on_notice=self.emit),
                 on_progress=self.emit,
-                cancelled=self.cancel_event.is_set,
+                cancelled=self._cancel_event.is_set,
             ).generate(
                 topic,
                 audience=audience.strip() or None,
@@ -406,7 +408,7 @@ class Api:
                 notes=notes.strip(),
                 pooled=pooled,
             )
-            if self.cancel_event.is_set():
+            if self._cancel_event.is_set():
                 return {"ok": False, "error": "已取消"}
             roadmap = apply_pool(roadmap, pooled)
             if kind == "timeline":
@@ -433,7 +435,7 @@ class Api:
 
     def cancel_generate(self) -> dict:
         """给生成线程发取消信号（正在请求模型的那一次无法中断，返回后会放弃）。"""
-        self.cancel_event.set()
+        self._cancel_event.set()
         self.emit("正在取消…")
         return {"ok": True}
 
@@ -706,5 +708,5 @@ def launch_gui() -> None:
         min_size=(980, 660),
         background_color="#f5f6fa",
     )
-    api.window = window
+    api._window = window
     webview.start(private_mode=False)
