@@ -22,6 +22,12 @@ CREATE TABLE IF NOT EXISTS progress (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (slug, name)
 );
+CREATE TABLE IF NOT EXISTS glossary (
+    term TEXT PRIMARY KEY,
+    brief TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -131,3 +137,47 @@ def list_progress(conn: sqlite3.Connection) -> list[dict]:
         "SELECT slug, name, done, updated_at FROM progress ORDER BY updated_at DESC"
     ).fetchall()
     return [dict(row) for row in rows]
+
+
+def list_glossary(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        "SELECT term, brief, source, updated_at FROM glossary ORDER BY term"
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def save_glossary(conn: sqlite3.Connection, term: str, brief: str, source: str = "") -> bool:
+    """写入 / 更新一条术语；解释没变就什么都不做，返回是否真的写入了。"""
+    term = term.strip()
+    brief = brief.strip()
+    if not term or not brief:
+        return False
+    row = conn.execute("SELECT brief FROM glossary WHERE term = ?", (term,)).fetchone()
+    if row and row["brief"] == brief:
+        return False
+    conn.execute(
+        "INSERT INTO glossary (term, brief, source, updated_at) VALUES (?, ?, ?, ?) "
+        "ON CONFLICT(term) DO UPDATE SET brief = excluded.brief, "
+        "source = CASE WHEN excluded.source != '' THEN excluded.source ELSE glossary.source END, "
+        "updated_at = excluded.updated_at",
+        (term, brief, source, _now()),
+    )
+    conn.commit()
+    return True
+
+
+def remove_glossary(conn: sqlite3.Connection, term: str) -> bool:
+    cursor = conn.execute("DELETE FROM glossary WHERE term = ?", (term.strip(),))
+    conn.commit()
+    return cursor.rowcount > 0
+
+
+def search_glossary(conn: sqlite3.Connection, keyword: str) -> list[dict]:
+    pattern = f"%{keyword.strip()}%"
+    rows = conn.execute(
+        "SELECT term, brief, source, updated_at FROM glossary "
+        "WHERE term LIKE ? OR brief LIKE ? ORDER BY term",
+        (pattern, pattern),
+    ).fetchall()
+    return [dict(row) for row in rows]
+

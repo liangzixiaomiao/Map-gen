@@ -84,7 +84,7 @@
   }
 
   function formatLabel(fmt) {
-    return { html: 'HTML', pdf: 'PDF', markdown: 'Markdown' }[fmt] || '';
+    return { html: 'HTML', mobile: 'HTML 移动版', pdf: 'PDF', markdown: 'Markdown' }[fmt] || '';
   }
 
   // ---------- 弹窗 ----------

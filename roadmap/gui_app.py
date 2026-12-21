@@ -48,7 +48,7 @@ from .server import start_server
 ROOT = Path(__file__).resolve().parent.parent
 WEBUI = Path(__file__).resolve().parent / "webui"
 OUTPUT_DIR = ROOT / "output"
-SUFFIX = {"html": ".html", "markdown": ".md", "pdf": ".pdf"}
+SUFFIX = {"html": ".html", "markdown": ".md", "pdf": ".pdf", "mobile": ".html"}
 HISTORY_SUFFIXES = {".html", ".md", ".pdf", ".json"}
 HISTORY_FORMATS = ("html", "pdf", "md", "json")
 SKIP_STEMS = {"index"}
@@ -450,7 +450,7 @@ class Api:
             return render_pdf(roadmap, out_path)
         if fmt == "markdown":
             return render_markdown_file(roadmap, out_path)
-        return render_roadmap(roadmap, out_path)
+        return render_roadmap(roadmap, out_path, mobile=(fmt == "mobile"))
 
     # ---------- 入口索引 ----------
 

@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 from datetime import datetime
@@ -12,6 +13,7 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+from .glossary import merge as merge_glossary
 from .schema import Roadmap
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
@@ -98,13 +100,24 @@ def timeline_map(roadmap: Roadmap) -> dict:
     return {slot.stage: slot for slot in roadmap.schedule.slots}
 
 
-def render_html(roadmap: Roadmap) -> str:
+def glossary_payload(roadmap: Roadmap) -> list[dict]:
+    """页面用的术语表：本条路线的术语 + 全局术语库里出现在正文里的旧术语。"""
+    try:
+        roadmap = merge_glossary(roadmap)
+    except (sqlite3.Error, OSError):
+        pass  # 数据库被占用或不可写时，只用自己的术语
+    return [{"term": item.term, "brief": item.brief} for item in roadmap.glossary]
+
+
+def render_html(roadmap: Roadmap, mobile: bool = False) -> str:
+    """mobile=True 时输出固定移动版式（桌面打开也居中显示手机布局）。"""
     template = _env().get_template("roadmap.html.j2")
     html = template.render(
         rm=roadmap,
         stats=collect_stats(roadmap),
         timeline=timeline_map(roadmap),
-        glossary=[{"term": item.term, "brief": item.brief} for item in roadmap.glossary],
+        glossary=glossary_payload(roadmap),
+        mobile=mobile,
         generated_at=datetime.now().strftime("%Y-%m-%d"),
     )
     if has_math(roadmap):
@@ -112,9 +125,9 @@ def render_html(roadmap: Roadmap) -> str:
     return html
 
 
-def render_roadmap(roadmap: Roadmap, out_path: Path) -> Path:
+def render_roadmap(roadmap: Roadmap, out_path: Path, mobile: bool = False) -> Path:
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(render_html(roadmap), encoding="utf-8")
+    out_path.write_text(render_html(roadmap, mobile=mobile), encoding="utf-8")
     return out_path
 
 
@@ -206,7 +219,7 @@ def find_browser() -> str | None:
     return None
 
 
-def render_pdf(roadmap: Roadmap, out_path: Path) -> Path:
+def render_pdf(roadmap: Roadmap, out_path: Path, mobile: bool = False) -> Path:
     """先渲染 HTML，再用无头浏览器打印成 PDF（不引入额外依赖）。"""
     browser = find_browser()
     if not browser:
@@ -220,7 +233,7 @@ def render_pdf(roadmap: Roadmap, out_path: Path) -> Path:
     with tempfile.TemporaryDirectory(prefix="mapgen-") as tmp:
         tmp_dir = Path(tmp)
         html_file = tmp_dir / "roadmap.html"
-        html_file.write_text(render_html(roadmap), encoding="utf-8")
+        html_file.write_text(render_html(roadmap, mobile=mobile), encoding="utf-8")
         command = [
             browser,
             "--headless",

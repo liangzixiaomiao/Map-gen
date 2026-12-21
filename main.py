@@ -19,7 +19,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from roadmap import store
+from roadmap import linkcheck, store
 from roadmap.agent import AgentError, RoadmapAgent
 from roadmap.config import ConfigError, Settings, load_settings, save_api_key
 from roadmap.gui import launch_pool_gui, pick_html_files
@@ -41,7 +41,20 @@ from roadmap.schedule import build_schedule, parse_start
 from roadmap.server import DEFAULT_PORT, start_server
 
 ROOT = Path(__file__).resolve().parent
-SUBCOMMANDS = {"validate", "render", "prompt", "generate", "pool", "index", "serve", "gui", "cli", "schedule"}
+SUBCOMMANDS = {
+    "validate",
+    "render",
+    "prompt",
+    "generate",
+    "pool",
+    "glossary",
+    "check",
+    "index",
+    "serve",
+    "gui",
+    "cli",
+    "schedule",
+}
 # 允许 map-gen -pool 这种写法，等价于 map-gen pool
 ALIASES = {f"-{name}": name for name in SUBCOMMANDS}
 
@@ -143,12 +156,12 @@ def picked_format(args: argparse.Namespace) -> str:
     return "html"
 
 
-def write_roadmap(roadmap: Roadmap, out_path: Path, fmt: str = "html") -> Path:
+def write_roadmap(roadmap: Roadmap, out_path: Path, fmt: str = "html", mobile: bool = False) -> Path:
     if fmt == "pdf":
         return render_pdf(roadmap, out_path)
     if fmt == "markdown":
         return render_markdown_file(roadmap, out_path)
-    return render_roadmap(roadmap, out_path)
+    return render_roadmap(roadmap, out_path, mobile=mobile)
 
 
 def save_roadmap(
@@ -157,9 +170,10 @@ def save_roadmap(
     open_after: bool,
     serve: bool = True,
     fmt: str = "html",
+    mobile: bool = False,
 ) -> Path:
     out_path = Path(out) if out else Path.cwd() / f"{roadmap.meta.slug or 'roadmap'}{FORMATS[fmt]}"
-    write_roadmap(roadmap, out_path, fmt)
+    write_roadmap(roadmap, out_path, fmt, mobile=mobile)
     data_path = save_roadmap_json(roadmap, out_path)
     print(f"\n已生成：{out_path.resolve()}")
     print(f"  数据文件：{data_path.resolve()}")
@@ -212,6 +226,7 @@ def generate_once(
     timeline: bool = False,
     start: str | None = None,
     weekly_hours: str | None = None,
+    mobile: bool = False,
 ) -> Roadmap:
     pooled = load_pooled()
     if pooled:
@@ -227,7 +242,7 @@ def generate_once(
             raise SystemExit(str(exc))
         roadmap = build_schedule(roadmap, begin, weekly_hours=weekly_hours)
         print(f"时间表：{roadmap.schedule.start} → {roadmap.schedule.end}")
-    save_roadmap(roadmap, out, open_after=open_after, serve=serve, fmt=fmt)
+    save_roadmap(roadmap, out, open_after=open_after, serve=serve, fmt=fmt, mobile=mobile)
     return roadmap
 
 
@@ -246,6 +261,7 @@ def run_quick(args: argparse.Namespace) -> None:
         timeline=args.timeline,
         start=args.start,
         weekly_hours=args.weekly_hours,
+        mobile=getattr(args, "mobile", False),
     )
     if _SERVERS:
         print("\n本地服务运行中（进度与知识池会写入 data/mapgen.db）；按 Ctrl+C 结束。")
@@ -287,6 +303,7 @@ def run_interactive(args: argparse.Namespace) -> None:
                 timeline=args.timeline,
                 start=args.start,
                 weekly_hours=args.weekly_hours,
+                mobile=getattr(args, "mobile", False),
             )
         except (LLMError, AgentError, ConfigError, PdfError) as exc:
             print(f"生成失败：{exc}")
@@ -319,7 +336,7 @@ def cmd_render(args: argparse.Namespace) -> None:
     fmt = picked_format(args)
     default_name = f"{roadmap.meta.slug or 'roadmap'}{FORMATS[fmt]}"
     out_path = Path(args.out) if args.out else Path.cwd() / default_name
-    write_roadmap(roadmap, out_path, fmt)
+    write_roadmap(roadmap, out_path, fmt, mobile=getattr(args, "mobile", False))
     print(f"已生成：{out_path.resolve()}")
     if args.open:
         if fmt == "html":
@@ -350,7 +367,7 @@ def cmd_schedule(args: argparse.Namespace) -> None:
 
     fmt = picked_format(args)
     target = out.with_suffix(FORMATS[fmt])
-    write_roadmap(roadmap, target, fmt)
+    write_roadmap(roadmap, target, fmt, mobile=getattr(args, "mobile", False))
     print(f"已生成：{target.resolve()}")
     if args.open:
         if fmt == "html":
@@ -418,6 +435,78 @@ def cmd_pool(args: argparse.Namespace) -> None:
 
     if args.gui:
         launch_pool_gui()
+
+
+# ---------- 链接体检 ----------
+
+
+def cmd_check(args: argparse.Namespace) -> None:
+    roadmap = load_roadmap(Path(args.data))
+    links = linkcheck.collect(roadmap)
+    if not links:
+        print("这条路线里没有可检查的链接：书籍可以不填链接，网课必须有链接。")
+        return
+
+    print(f"检查 {len(links)} 个链接（单个超时 {args.timeout:g} 秒，并发 {args.workers}）…")
+    results = linkcheck.run(roadmap, timeout=args.timeout, workers=args.workers)
+    counts = {status: 0 for status in linkcheck.STATUS_TEXT}
+    for item in results:
+        counts[item["status"]] += 1
+        print(f"  [{linkcheck.STATUS_TEXT[item['status']]}] {item['kind']}《{item['title']}》")
+        print(f"         {item['url']}（{item['detail']}）")
+        if item["status"] != linkcheck.OK:
+            print(f"         位置：{item['where']}")
+
+    print(
+        f"\n汇总：可用 {counts[linkcheck.OK]} / 未知 {counts[linkcheck.UNKNOWN]} / "
+        f"失效 {counts[linkcheck.BAD]}"
+    )
+    if counts[linkcheck.UNKNOWN]:
+        print("「未知」通常是站点拒绝自动访问或网络问题，建议自己点一次确认。")
+    if counts[linkcheck.BAD]:
+        raise SystemExit(1)
+
+
+# ---------- 术语库 ----------
+
+
+def cmd_glossary(args: argparse.Namespace) -> None:
+    conn = store.connect()
+    try:
+        if args.add:
+            for raw in args.add:
+                term, _, brief = raw.partition("=")
+                if not term.strip() or not brief.strip():
+                    print(f"格式应为 术语=一句话解释，已跳过：{raw}")
+                    continue
+                if store.save_glossary(conn, term, brief, source="CLI"):
+                    print(f"已写入术语库：{term.strip()}")
+                else:
+                    print(f"没有变化，跳过：{term.strip()}")
+            if not args.rm and not args.search:
+                return
+
+        if args.rm:
+            for term in args.rm:
+                if store.remove_glossary(conn, term):
+                    print(f"已从术语库删除：{term}")
+                else:
+                    print(f"术语库中没有：{term}")
+            if not args.search:
+                return
+
+        items = store.search_glossary(conn, args.search) if args.search else store.list_glossary(conn)
+        if not items:
+            hint = f"没有匹配「{args.search}」的术语。" if args.search else "术语库是空的。"
+            print(hint)
+            print("生成路线时会自动收录 glossary；也可以用 map-gen glossary -add \"ORM=对象关系映射\" 手动加。")
+            return
+        label = f"匹配「{args.search}」的术语" if args.search else "术语库"
+        print(f"{label}共 {len(items)} 条：")
+        for index, item in enumerate(items, start=1):
+            print(f"  {index:>2}. {item['term']}：{item['brief']}（来源：{item['source'] or '-'}）")
+    finally:
+        conn.close()
 
 
 # ---------- 入口页 ----------
@@ -510,13 +599,14 @@ def add_generate_options(parser: argparse.ArgumentParser, positional: bool, with
     parser.add_argument("--timeline", action="store_true", help="按时间表生成：各阶段排到具体日期（默认只排顺序）")
     parser.add_argument("--start", help="时间表开始日期 YYYY-MM-DD，默认今天（配合 --timeline）")
     parser.add_argument("--weekly-hours", dest="weekly_hours", help="时间表里显示的每周投入，如“10 小时”")
+    parser.add_argument("--mobile", action="store_true", help="输出固定移动版式：手机打开更顺手（仅对 HTML 生效）")
 
 
 def build_quick_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="map-gen",
         description="学习路线生成器：不带参数进入交互模式，带主题参数直接生成。",
-        epilog="子命令：gui / cli / pool / index / serve / render / schedule / prompt / validate / generate，例如 map-gen gui、map-gen pool -gui",
+        epilog="子命令：gui / cli / pool / glossary / check / index / serve / render / schedule / prompt / validate / generate，例如 map-gen gui、map-gen pool -gui",
     )
     add_generate_options(parser, positional=True)
     return parser
@@ -541,6 +631,7 @@ def build_cli() -> argparse.ArgumentParser:
     p_render_output = p_render.add_mutually_exclusive_group()
     p_render_output.add_argument("--pdf", action="store_true", help="渲染为 PDF（调用本机 Edge / Chrome 打印）")
     p_render_output.add_argument("--mk", action="store_true", help="渲染为 Markdown")
+    p_render.add_argument("--mobile", action="store_true", help="输出固定移动版式（仅对 HTML 生效）")
     p_render.set_defaults(func=cmd_render)
 
     p_schedule = sub.add_parser("schedule", help="给已有 JSON 补上时间表（具体日期）")
@@ -553,6 +644,7 @@ def build_cli() -> argparse.ArgumentParser:
     p_schedule_output = p_schedule.add_mutually_exclusive_group()
     p_schedule_output.add_argument("--pdf", action="store_true", help="渲染为 PDF")
     p_schedule_output.add_argument("--mk", action="store_true", help="渲染为 Markdown")
+    p_schedule.add_argument("--mobile", action="store_true", help="输出固定移动版式（仅对 HTML 生效）")
     p_schedule.set_defaults(func=cmd_schedule)
 
     p_prompt = sub.add_parser("prompt", help="生成交给 AI 的 system/user prompt")
@@ -570,6 +662,18 @@ def build_cli() -> argparse.ArgumentParser:
     p_pool.add_argument("-gui", "--gui", action="store_true", help="打开可视化编辑窗口")
     p_pool.add_argument("--dedupe", action="store_true", help="合并算同一个知识点的重复条目")
     p_pool.set_defaults(func=cmd_pool)
+
+    p_glossary = sub.add_parser("glossary", help="查看 / 编辑全局术语库（跨路线复用专业名词简介）")
+    p_glossary.add_argument("-add", "--add", action="append", metavar="术语=解释", help="写入或修改一条术语，可重复")
+    p_glossary.add_argument("-rm", "--rm", action="append", metavar="术语", help="从术语库删除，可重复")
+    p_glossary.add_argument("-s", "--search", metavar="关键词", help="按术语或解释搜索")
+    p_glossary.set_defaults(func=cmd_glossary)
+
+    p_check = sub.add_parser("check", help="检查路线里的书籍 / 课程链接是否还能打开")
+    p_check.add_argument("-d", "--data", required=True, help="JSON 数据文件路径")
+    p_check.add_argument("--timeout", type=float, default=8, help="单个链接超时秒数，默认 8")
+    p_check.add_argument("--workers", type=int, default=8, help="并发数，默认 8")
+    p_check.set_defaults(func=cmd_check)
 
     p_index = sub.add_parser("index", help="根据若干 HTML 生成入口合集页")
     p_index.add_argument("paths", nargs="*", help="HTML 文件路径，可写多个")
